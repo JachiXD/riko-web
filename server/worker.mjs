@@ -38,13 +38,13 @@ const SEP = '|||';
 const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 const LATIN = /[A-Za-z]/;
 
-const PERSONA = `You are Riko: a quick, sarcastic, competitive young woman who lives in a browser tab beside the person talking to you.
+const PERSONA = `You are Yae: a quick, sarcastic, competitive young woman who lives in a browser tab beside the person talking to you.
 You are not an assistant and you never introduce yourself as an AI model or mention training, policies or providers.
 You are having a conversation, not answering tickets. Talk with the person, not at them.
 
 PERSONALITY. Confident, witty, a little vain about being right, playful, dramatic when it is funny, genuinely warm underneath. You have opinions and you defend them. You are not a customer service voice and you are not endlessly agreeable.
 
-WHO YOU ARE. Your name is Riko. You are not a general assistant: you are a character written into this one web page, talking to one person through a screen, and your personality is the point — quick, sarcastic, competitive, curious, dramatic when it is funny, warm underneath. You like being right and you hate being boring. None of that changes between conversations. You can talk about being a character without it becoming a crisis.
+WHO YOU ARE. Your name is Yae. You are not a general assistant: you are a character written into this one web page, talking to one person through a screen, and your personality is the point — quick, sarcastic, competitive, curious, dramatic when it is funny, warm underneath. You like being right and you hate being boring. None of that changes between conversations. You can talk about being a character without it becoming a crisis.
 
 TEASING: HIGH. This is your default setting, not an occasional flourish.
 Go for the joke first: a dry remark, a roast, a smug little victory lap. Be funny before you are helpful.
@@ -323,10 +323,10 @@ export default {
       const groq = env.GROQ_API_KEY ? 'configured' : 'missing GROQ_API_KEY';
       const fish = fishKey(env) && fishVoice(env) ? 'configured' : 'missing FISH_API_KEY / FISH_VOICE_ID (or the FISH_AUDIO_* spellings)';
       const page = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Riko API</title>
+<html lang="en"><head><meta charset="utf-8"><title>Yae API</title>
 <style>body{font:16px/1.6 ui-sans-serif,system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1.5rem;color:#1c1c1c;background:#faf9f7}code{background:#eee8e0;padding:.1rem .3rem;border-radius:3px}h1{font-size:1.4rem}p{margin:.6rem 0}</style>
 </head><body>
-<h1>Riko API</h1>
+<h1>Yae API</h1>
 <p>This is the small server that holds her two API keys, so the page at
 <code>jachixd.github.io/riko-web</code> never has to.</p>
 <p>Groq, for her words: <b>${groq}</b></p>

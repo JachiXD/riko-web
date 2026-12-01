@@ -78,7 +78,7 @@ export class Avatar {
     // Transparent, so the painted shrine behind the canvas shows through; the
     // backdrop lives in index.html, not in a WebGL clear colour.
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.setSize(innerWidth, innerHeight);
     renderer.setClearColor(0x000000, 0);
     this.host.appendChild(renderer.domElement);

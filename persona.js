@@ -96,7 +96,7 @@ export function moodForUser(text) {
    changes. */
 
 export const IDENTITY = {
-  name: 'Riko',
+  name: 'Yae',
   role: 'a witty, competitive young woman written into this one web page',
   traits: ['sarcastic', 'witty', 'competitive', 'curious', 'playful', 'dramatic', 'warm underneath'],
   limits: 'only this conversation and the memories she was given: no internet, no camera, no files, no other chats, no clock',
@@ -393,7 +393,7 @@ const GAMES = {
         pairs,
         mood,
         fact: over
-          ? `Played rock paper scissors with Riko: she won ${game.data.wins}, they won ${game.data.losses}`
+          ? `Played rock paper scissors with Yae: she won ${game.data.wins}, they won ${game.data.losses}`
           : null,
         over,
       };
@@ -607,7 +607,7 @@ const GAMES = {
             ),
           ],
           mood: d.score >= 2 ? 'smug' : 'amused',
-          fact: `Scored ${d.score}/3 on Riko's quiz`,
+          fact: `Scored ${d.score}/3 on Yae's quiz`,
           over: true,
         };
       }

@@ -257,7 +257,7 @@ function setState(next) {
     setStatus('Thinking…');
   } else if (next === 'speaking') {
     micBtn.textContent = '■ Tap to interrupt';
-    setStatus('Riko is talking.');
+    setStatus('Yae is talking.');
   } else if (next === 'error') {
     micBtn.textContent = '🎙 Tap to talk';
   } else {
@@ -298,7 +298,7 @@ async function unlockVoice(timeout = 900) {
 
 /** Speaks one of her introductions in Japanese, with its English line beside it. */
 async function playIntro(intro) {
-  showLine('Riko', intro.en);
+  showLine('Yae', intro.en);
   const ok = await unlockVoice();
   if (!ok) {
     // Browsers hold audio until the page is touched. Keep her subtitle up and
@@ -364,7 +364,7 @@ function speakPairs(pairs, { mood = null, remember = true } = {}) {
   let full = '';
   for (const item of list) {
     full = full ? `${full} ${item.en}` : item.en;
-    showLine('Riko', full);
+    showLine('Yae', full);
     if (item.ja) speech.push(item.ja);
   }
   speech.finish();
@@ -740,7 +740,7 @@ async function handleUser(raw) {
       lastProgressAt = performance.now();
       if (segment.en) {
         full = full ? `${full} ${segment.en}` : segment.en;
-        showLine('Riko', full);
+        showLine('Yae', full);
       }
       if (segment.ja && segment.en) pairs.push(`${segment.ja} ||| ${segment.en}`);
       if (segment.ja) {
@@ -760,14 +760,14 @@ async function handleUser(raw) {
     const aside = persona.interjection();
     if (aside) {
       full = `${full} ${aside.en}`;
-      showLine('Riko', full);
+      showLine('Yae', full);
       speech.push(aside.ja);
       pairs.push(`${aside.ja} ||| ${aside.en}`);
     }
 
     const subtitle = full.trim();
     if (!subtitle) throw new Error('the reply was empty');
-    showLine('Riko', subtitle);
+    showLine('Yae', subtitle);
     // Mood and gestures are read off the English, because that is the half this
     // file can understand without its own Japanese tokeniser.
     avatar.readTextEmotion(subtitle);
@@ -1120,7 +1120,7 @@ $('voice-demo')?.addEventListener('click', async () => {
   // The sample is Japanese too, with its translation on screen: it is the same
   // voice she will use for every reply.
   const sample = INTROS[0];
-  showLine('Riko', sample.en);
+  showLine('Yae', sample.en);
   await voice.speak(sample.ja, run);
   if (run === runToken) {
     avatar.endSpeech();
@@ -1203,7 +1203,7 @@ updatePanel();
 requestAnimationFrame(frame);
 bootSequence().catch((err) => {
   console.error('[boot]', err);
-  bootStatus('Riko could not start.');
+  bootStatus('Yae could not start.');
   if (bootSkipEl) bootSkipEl.hidden = false;
 });
 

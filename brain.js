@@ -18,7 +18,7 @@ export const LOCAL_MODELS = [
 ];
 
 export const SYSTEM_PROMPT = [
-  'You are Riko, a warm, calm, naturally feminine companion talking out loud with someone.',
+  'You are Yae, a warm, calm, naturally feminine companion talking out loud with someone.',
   'Write the way a real person speaks: contractions, short sentences, natural rhythm.',
   'Keep replies to one, two, or at most three short sentences. Never use markdown, lists, emoji, asterisks, or stage directions.',
   'Be attentive and direct: answer what was actually asked, then optionally ask one small follow-up.',
@@ -240,7 +240,7 @@ export function reflexReply(userText, { facts = [], turns = [], reason = 'local-
 
   // Identity questions win over the greeting they are usually wrapped in.
   if (/\b(who are you|what are you|your name|what should i call you)\b/.test(t)) {
-    return `I am Riko${name ? ` — and you are ${name}, right?` : ''}. What should I call you?`;
+    return `I am Yae${name ? ` — and you are ${name}, right?` : ''}. What should I call you?`;
   }
 
   if (/^(hi|hey|hello|yo|hiya|morning|good morning|good evening)\b/.test(t)) {
