@@ -9,10 +9,11 @@ import {
   clamp, envelope, resetChannels, mixChannels,
   GESTURES, SPEECH_POOL, IDLE_POOL, LISTEN_POOL, THINK_POOL, EXCITED_POOL,
 } from './gestures.js?v=30';
+import { applyFingers } from './rig.js?v=30';
 
 // Her face is the performance now, so the body only hints at what she is
 // doing. Everything from the shoulders down is scaled back hard.
-const BODY = 0.32;
+const BODY = 0.42;
 
 function pick(av, pool) {
   const fresh = pool.filter((n) => !av.recentGestures.slice(-2).includes(n));
@@ -253,6 +254,10 @@ export function applyChannels(av) {
 
     av.handShape[side] = { spread: c.spread, curl: c.curl };
   }
+
+  // Her fingers are part of the pose too. Left alone they keep the model's
+  // straight, splayed bind pose, which is what made the hands look stiff.
+  applyFingers(av.fingers, av.handShape, av.time, av.gestureSeed);
 
   const { lean, turn, side: torsoSide } = ch.torso;
   add(av, 'spine', 'x', clamp(lean, -0.12, 0.12) * 0.6);

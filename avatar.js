@@ -12,7 +12,7 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { clamp, approach, emptyChannels } from './gestures.js?v=30';
 import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=30';
 import { buildVisemePlan, readEmotion, advanceMouth, advanceBlink, advanceMood, applyExpressions, MOODS } from './face.js?v=31';
-import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=30';
+import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=31';
 
 const STATES = ['idle', 'listening', 'thinking', 'speaking', 'greeting', 'excited', 'confused', 'error'];
 
@@ -350,9 +350,9 @@ export class Avatar {
 
     const hipRoll = this.deltas.hips?.z || 0;
     applyPose(this.rig, this.deltas, hipRoll);
-    // Her hands are out of frame in every close framing, and busy fingers are
-    // the first thing that makes a still body look wrong, so they stay relaxed.
-    applyLegs(this.rig, hipRoll, this.channels.legs.knee);
+    // The fingers are posed by the motion layer; the legs take her weight
+    // shift, so the knees and ankles follow the hip she is resting on.
+    applyLegs(this.rig, this.channels.legs.shift, this.channels.legs.knee);
 
     advanceMood(this, d);
     advanceMouth(this, d);
