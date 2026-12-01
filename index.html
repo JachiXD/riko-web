@@ -3,37 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c0a13">
+  <meta name="theme-color" content="#0a0514">
   <title>Riko</title>
   <link rel="icon" href="data:,">
   <style>
     /* ── palette ──────────────────────────────────────────────────────────
-       Deep charcoal and near-black, muted lavender, a little pink. No neon:
-       everything sits low and calm so her face stays the brightest thing. */
+       The Grand Narukami Shrine after dark: electro violet, sakura pink and
+       a thread of shrine gold. The 3D canvas is transparent, so everything
+       drawn behind her here is the actual room she stands in. */
     :root {
-      --ink: #f1ecfb;
-      --ink-soft: rgba(233, 226, 250, .62);
-      --ink-faint: rgba(233, 226, 250, .38);
-      --bg-deep: #08070d;
-      --bg: #0c0a13;
-      --panel: rgba(24, 20, 36, .66);
-      --panel-solid: #14111e;
-      --lavender: #b9a7ff;
-      --lavender-soft: rgba(185, 167, 255, .16);
-      --pink: #ff9ecb;
-      --pink-soft: rgba(255, 158, 203, .14);
-      --stroke: rgba(255, 255, 255, .085);
-      --stroke-strong: rgba(255, 255, 255, .16);
-      --shadow-lg: 0 26px 60px rgba(4, 3, 8, .58);
-      --shadow-sm: 0 10px 26px rgba(4, 3, 8, .4);
+      --ink: #f7effd;
+      --ink-soft: rgba(242, 230, 251, .64);
+      --ink-faint: rgba(242, 230, 251, .40);
+      --bg-deep: #09040f;
+      --bg: #130a20;
+      --panel: rgba(40, 22, 60, .62);
+      --panel-solid: #1d1030;
+      --lavender: #b78cff;
+      --lavender-soft: rgba(183, 140, 255, .16);
+      --pink: #ffa6d5;
+      --pink-soft: rgba(255, 166, 213, .14);
+      --gold: #f0d7a0;
+      --gold-soft: rgba(240, 215, 160, .18);
+      --stroke: rgba(233, 214, 255, .10);
+      --stroke-strong: rgba(240, 215, 160, .30);
+      --shadow-lg: 0 26px 60px rgba(4, 1, 10, .62);
+      --shadow-sm: 0 10px 26px rgba(4, 1, 10, .44);
       --ease: cubic-bezier(.22, .61, .36, 1);
       --font: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Songti SC", Georgia, "Times New Roman", serif;
     }
 
     * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
-      background: radial-gradient(120% 90% at 50% 20%, #16121f 0%, #0c0a13 52%, #08070d 100%);
+      background: #0a0514;
       color: var(--ink);
       font-family: var(--font);
       -webkit-font-smoothing: antialiased;
@@ -41,55 +45,149 @@
       -webkit-tap-highlight-color: transparent;
     }
     button, input, select, a { font-family: inherit; }
-    :focus-visible { outline: 2px solid rgba(185, 167, 255, .85); outline-offset: 3px; }
+    :focus-visible { outline: 2px solid rgba(240, 215, 160, .8); outline-offset: 3px; }
+
+    /* ── the shrine behind her ────────────────────────────────────────── */
+    #backdrop {
+      position: fixed; inset: 0; z-index: -1; overflow: hidden;
+      background:
+        /* lantern mist gathering on the shrine floor */
+        radial-gradient(78% 36% at 50% 94%, rgba(255, 168, 220, .22), rgba(255, 168, 220, 0) 72%),
+        /* the night sky over Narukami: electro violet into deep plum */
+        radial-gradient(130% 86% at 50% 0%, #46226f 0%, #2d1352 34%, #180d2e 66%, #0a0518 100%);
+    }
+    #backdrop > * { position: absolute; pointer-events: none; }
+
+    /* a scatter of stars, thinning towards the horizon */
+    .stars {
+      inset: 0; opacity: .8;
+      background-image:
+        radial-gradient(1.5px 1.5px at 8% 12%, rgba(255, 255, 255, .95), transparent 60%),
+        radial-gradient(1.5px 1.5px at 19% 26%, rgba(230, 214, 255, .8), transparent 60%),
+        radial-gradient(1px 1px at 27% 8%, rgba(255, 255, 255, .8), transparent 60%),
+        radial-gradient(1.5px 1.5px at 36% 21%, rgba(255, 236, 250, .85), transparent 60%),
+        radial-gradient(1px 1px at 44% 6%, rgba(255, 255, 255, .7), transparent 60%),
+        radial-gradient(1.5px 1.5px at 57% 15%, rgba(255, 255, 255, .8), transparent 60%),
+        radial-gradient(1px 1px at 66% 9%, rgba(228, 210, 255, .8), transparent 60%),
+        radial-gradient(1.5px 1.5px at 73% 24%, rgba(255, 255, 255, .7), transparent 60%),
+        radial-gradient(1px 1px at 84% 13%, rgba(255, 240, 252, .85), transparent 60%),
+        radial-gradient(1.5px 1.5px at 92% 27%, rgba(255, 255, 255, .7), transparent 60%);
+    }
+
+    /* the moon the shrine is named for, low behind her shoulder */
+    .moon {
+      left: 11%; top: 4%; width: min(36vw, 260px); aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 42% 40%,
+        #fdf5ff 0%, #e9d6ff 32%, rgba(196, 156, 255, .5) 58%, rgba(150, 108, 240, 0) 72%);
+      box-shadow: 0 0 150px 80px rgba(168, 124, 255, .26);
+      opacity: .62;
+    }
+
+    /* the far ridges of the shrine's valley, in two washes of plum */
+    .hill {
+      left: -12%; right: -12%; bottom: -8%; height: 34%;
+      border-radius: 50% 50% 0 0 / 30% 30% 0 0;
+      background: linear-gradient(to bottom, #1d0e30, #0a0517);
+    }
+    .hill-far {
+      bottom: -2%; height: 26%;
+      background: linear-gradient(to bottom, #2a1544, #120a22);
+      opacity: .8;
+    }
+
+    /* electro charge drifting over the ridge */
+    .electro {
+      inset: 0; mix-blend-mode: screen;
+      background:
+        radial-gradient(40% 28% at 82% 18%, rgba(170, 122, 255, .24), rgba(170, 122, 255, 0) 70%),
+        radial-gradient(32% 22% at 14% 10%, rgba(255, 148, 214, .18), rgba(255, 148, 214, 0) 72%);
+    }
+
+    /* ── foreground shrine framing ──────────────────────────────────────
+       Painted above the grade so the blossoms stay pink against the night
+       instead of being crushed to black by it. */
+    #ornaments { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+    #ornaments > * { position: absolute; }
+
+    /* sakura boughs reaching in from the top corners */
+    .branch {
+      top: -4%; width: min(560px, 58vw); color: #0d0518;
+      filter: drop-shadow(0 10px 26px rgba(255, 140, 205, .12));
+    }
+    .branch-l { left: -8%; }
+    .branch-r { right: -8%; transform: scaleX(-1); }
+
+    /* stone lanterns at the foot of the steps, keeping the corners warm */
+    .lantern {
+      bottom: -3%; width: 78px; height: 240px;
+      background:
+        radial-gradient(64% 12% at 50% 30%, rgba(255, 218, 240, .6), rgba(255, 218, 240, 0) 72%),
+        linear-gradient(to top, #0b0515 0%, #130922 44%, #1c0f2e 100%);
+      border-radius: 8px 8px 4px 4px;
+      box-shadow: 0 -22px 70px rgba(255, 170, 220, .18);
+      opacity: .9;
+    }
+    .lantern-l { left: 5%; }
+    .lantern-r { right: 5%; }
+
+    /* ── falling sakura ───────────────────────────────────────────────── */
+    #petals { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+    #petals i {
+      position: absolute; top: 0; left: var(--x, 50%);
+      width: calc(11px * var(--s, 1)); height: calc(11px * var(--s, 1));
+      border-radius: 62% 38% 55% 45% / 58% 62% 38% 42%;
+      background: linear-gradient(140deg, #ffd3ed, #ff9ed2 55%, #ef7fbe);
+      box-shadow: 0 0 10px rgba(255, 150, 210, .5);
+      animation: petal-fall var(--d, 18s) linear var(--dl, 0s) infinite;
+      will-change: transform, opacity;
+    }
+    @keyframes petal-fall {
+      0% { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 0; }
+      10% { opacity: var(--o, .55); }
+      50% { transform: translate3d(5vw, 55vh, 0) rotate(170deg); }
+      88% { opacity: var(--o, .55); }
+      100% { transform: translate3d(-4vw, 115vh, 0) rotate(360deg); opacity: 0; }
+    }
 
     /* ── stage ────────────────────────────────────────────────────────── */
     #scene { position: fixed; inset: 0; z-index: 0; }
     #scene canvas { display: block; }
 
-    /* Atmospheric grade over her white backdrop. Her hair and sweater are
-       near-black, so the lighting has to keep a lighter field behind her
-       silhouette at every brightness, or she disappears into the room. */
+    /* Atmospheric grade over the shrine. Kept as a vignette rather than a
+       wash, so the night sky painted behind her survives; only the edges and
+       the floor sink, and a lavender backlight keeps her silhouette readable
+       even in dark clothing. */
     #atmosphere {
       position: fixed; inset: 0; z-index: 1; pointer-events: none;
       mix-blend-mode: multiply;
       background:
-        /* a low backlight behind her body: her sweater is near-black, so it
-           needs a lighter backdrop to stay a silhouette rather than a gap */
-        radial-gradient(30% 26% at 50% 62%,
-          rgba(255, 255, 255, .62) 0%,
-          rgba(255, 255, 255, .4) 58%,
-          rgba(255, 255, 255, 0) 100%),
-        /* a soft key light on her, so her skin stays true while the room
-           around her falls away to near-black */
-        radial-gradient(34% 46% at 50% 38%,
-          rgba(255, 255, 255, 1) 0%,
-          rgba(255, 255, 255, .99) 34%,
-          rgba(255, 255, 255, .82) 58%,
-          rgba(255, 255, 255, .4) 80%,
-          rgba(255, 255, 255, 0) 100%),
-        /* the room itself: muted lavender into charcoal */
-        radial-gradient(66% 66% at 50% 32%,
-          #a58cc9 0%,
-          #56456f 38%,
-          #271f36 66%,
-          #0a0810 100%),
+        /* moonlight pooled behind her body */
+        radial-gradient(34% 32% at 50% 64%,
+          rgba(226, 208, 255, .62) 0%,
+          rgba(214, 192, 250, .34) 62%,
+          rgba(214, 192, 250, 0) 100%),
+        /* the shrine falls away at the edges */
+        radial-gradient(126% 104% at 50% 42%,
+          rgba(0, 0, 0, 0) 26%,
+          rgba(26, 10, 44, .30) 64%,
+          rgba(9, 4, 16, .84) 100%),
         /* a dark floor for the controls to sit on */
         linear-gradient(to top,
-          #08060d 0%,
-          rgba(8, 6, 13, .92) 12%,
-          rgba(8, 6, 13, .45) 24%,
-          rgba(8, 6, 13, 0) 36%);
+          rgba(9, 4, 16, .96) 0%,
+          rgba(9, 4, 16, .84) 12%,
+          rgba(9, 4, 16, .34) 26%,
+          rgba(9, 4, 16, 0) 38%);
     }
-    /* Two barely-there coloured lights, screen-blended, so the top of the
-       frame has depth without turning into a gradient soup. They also pick
-       out the tips of her ears against the darkest corners. */
+    /* Two coloured lights, screen-blended, so the top of the frame has depth
+       without turning into gradient soup. Electro on one side, sakura on the
+       other, the way her own magic reads. */
     #glow {
       position: fixed; inset: 0; z-index: 2; pointer-events: none;
       mix-blend-mode: screen;
       background:
-        radial-gradient(46% 36% at 74% 9%, rgba(255, 138, 190, .22), rgba(255, 138, 190, 0) 70%),
-        radial-gradient(44% 34% at 20% 6%, rgba(168, 144, 255, .26), rgba(168, 144, 255, 0) 72%);
+        radial-gradient(46% 36% at 76% 8%, rgba(255, 142, 208, .22), rgba(255, 142, 208, 0) 70%),
+        radial-gradient(44% 34% at 18% 5%, rgba(166, 126, 255, .30), rgba(166, 126, 255, 0) 72%);
     }
 
     /* ── top bar ──────────────────────────────────────────────────────── */
@@ -103,31 +201,32 @@
        stays down to the three things you actually use to talk to her. */
     .brand {
       display: inline-flex; align-items: center; gap: 10px;
-      padding: 7px 14px 7px 11px; border-radius: 999px;
-      background: rgba(14, 11, 21, .42);
-      border: 1px solid rgba(255, 255, 255, .07);
+      padding: 7px 15px 7px 11px; border-radius: 999px;
+      background: linear-gradient(150deg, rgba(48, 26, 72, .72), rgba(24, 12, 38, .66));
+      border: 1px solid rgba(240, 215, 160, .22);
       backdrop-filter: blur(14px) saturate(130%);
       -webkit-backdrop-filter: blur(14px) saturate(130%);
-      box-shadow: 0 8px 24px rgba(4, 3, 8, .32);
+      box-shadow: 0 8px 24px rgba(4, 1, 10, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
       color: inherit; text-align: left; cursor: pointer;
       pointer-events: auto;
     }
     .brand:hover {
-      background: rgba(30, 24, 44, .66);
-      border-color: rgba(255, 255, 255, .16);
+      background: linear-gradient(150deg, rgba(62, 34, 92, .82), rgba(34, 18, 52, .74));
+      border-color: rgba(240, 215, 160, .42);
     }
     .brand:active { transform: scale(.985); }
     .brand-dot {
       width: 7px; height: 7px; border-radius: 50%;
-      background: linear-gradient(140deg, var(--lavender), var(--pink));
-      box-shadow: 0 0 0 3px rgba(185, 167, 255, .12), 0 0 12px rgba(185, 167, 255, .55);
+      background: linear-gradient(140deg, var(--gold), var(--pink));
+      box-shadow: 0 0 0 3px rgba(240, 215, 160, .10), 0 0 12px rgba(255, 166, 213, .7);
     }
     .brand-name {
-      font-size: 12.5px; font-weight: 600; letter-spacing: .24em;
-      text-transform: uppercase; color: #efe9fb;
+      font-family: var(--serif);
+      font-size: 13px; font-weight: 600; letter-spacing: .26em;
+      text-transform: uppercase; color: #f7e9cd;
     }
     .brand-sub {
-      font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+      font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
       color: var(--ink-faint);
     }
 
@@ -139,37 +238,38 @@
       pointer-events: none;
     }
 
-    /* Her line of dialogue: a light glass card, kept low and to one side on
-       wide screens so it never sits over her face. The text in it is always
-       English: she speaks Japanese, and this is the translation. */
+    /* Her line of dialogue: a plum glass card edged in shrine gold, kept low
+       and to one side on wide screens so it never sits over her face. The text
+       in it is always English: she speaks Japanese, and this is the translation. */
     #line {
       width: 100%; max-width: min(480px, 92vw);
       max-height: 30vh; overflow-y: auto; overscroll-behavior: contain;
-      background: linear-gradient(150deg, rgba(30, 25, 44, .78), rgba(18, 15, 27, .72));
-      border: 1px solid var(--stroke);
+      background: linear-gradient(150deg, rgba(50, 27, 74, .80), rgba(22, 12, 36, .74));
+      border: 1px solid rgba(183, 140, 255, .18);
+      border-top-color: rgba(240, 215, 160, .34);
       border-radius: 18px;
       padding: 13px 17px 14px;
       color: var(--ink);
       font-size: 14.5px; line-height: 1.6; letter-spacing: .002em;
       backdrop-filter: blur(22px) saturate(140%);
       -webkit-backdrop-filter: blur(22px) saturate(140%);
-      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .05);
+      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .06);
       opacity: 0; transform: translateY(8px) scale(.995);
       transition: opacity .3s var(--ease), transform .3s var(--ease);
-      scrollbar-width: thin; scrollbar-color: rgba(185, 167, 255, .35) transparent;
+      scrollbar-width: thin; scrollbar-color: rgba(183, 140, 255, .35) transparent;
       pointer-events: auto;
     }
     #line.show { opacity: 1; transform: none; }
     #line::-webkit-scrollbar { width: 6px; }
-    #line::-webkit-scrollbar-thumb { background: rgba(185, 167, 255, .3); border-radius: 999px; }
+    #line::-webkit-scrollbar-thumb { background: rgba(183, 140, 255, .3); border-radius: 999px; }
     #who {
       display: flex; align-items: center; gap: 7px;
-      font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
-      color: var(--lavender); opacity: .9; margin-bottom: 5px;
+      font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+      color: var(--gold); opacity: .9; margin-bottom: 5px;
     }
     #who::before {
       content: ""; width: 5px; height: 5px; border-radius: 50%;
-      background: var(--pink); box-shadow: 0 0 9px rgba(255, 158, 203, .8);
+      background: var(--pink); box-shadow: 0 0 9px rgba(255, 166, 213, .85);
     }
     #text { display: block; }
 
@@ -189,24 +289,26 @@
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       min-width: 172px; padding: 13px 24px;
       font-size: 14.5px; font-weight: 600; letter-spacing: .01em;
-      color: #17111f;
-      background: linear-gradient(135deg, #cdbcf8 0%, #e2b6e6 48%, #ffb2cf 100%);
-      box-shadow: 0 12px 30px rgba(164, 133, 232, .26), inset 0 1px 0 rgba(255, 255, 255, .55);
+      color: #1a0d2a;
+      background: linear-gradient(135deg, #c9a2ff 0%, #e2a9ee 48%, #ffa8d3 100%);
+      box-shadow: 0 12px 30px rgba(150, 104, 232, .32), inset 0 1px 0 rgba(255, 255, 255, .6),
+                  0 0 0 1px rgba(240, 215, 160, .28);
     }
-    #mic:hover { filter: brightness(1.05); transform: translateY(-1px); }
+    #mic:hover { filter: brightness(1.06); transform: translateY(-1px); }
     #mic.listening {
-      background: linear-gradient(135deg, #e7c2f6, #ffb6d3);
+      background: linear-gradient(135deg, #dfb4ff, #ffb0d8);
       animation: breathe 2.2s ease-in-out infinite;
     }
     #mic.thinking {
-      color: #ddd6ee;
-      background: linear-gradient(135deg, rgba(74, 64, 96, .92), rgba(52, 46, 70, .92));
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 26px rgba(4, 3, 8, .4);
+      color: #ece2f8;
+      background: linear-gradient(135deg, rgba(76, 44, 106, .94), rgba(48, 26, 70, .94));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 26px rgba(4, 1, 10, .45),
+                  0 0 0 1px rgba(240, 215, 160, .2);
       cursor: default;
     }
     @keyframes breathe {
-      0%, 100% { box-shadow: 0 12px 30px rgba(164, 133, 232, .22), 0 0 0 0 rgba(255, 158, 203, .28); }
-      50% { box-shadow: 0 12px 30px rgba(164, 133, 232, .3), 0 0 0 9px rgba(255, 158, 203, 0); }
+      0%, 100% { box-shadow: 0 12px 30px rgba(150, 104, 232, .26), 0 0 0 0 rgba(255, 166, 213, .32); }
+      50% { box-shadow: 0 12px 30px rgba(150, 104, 232, .34), 0 0 0 9px rgba(255, 166, 213, 0); }
     }
 
     /* Secondary control: one small glass circle, quiet until you need it. */
@@ -215,28 +317,28 @@
       display: inline-grid; place-items: center;
       font-size: 15px; line-height: 1;
       color: var(--ink-soft);
-      background: rgba(22, 18, 32, .6);
+      background: rgba(34, 19, 52, .62);
       border: 1px solid var(--stroke);
       backdrop-filter: blur(16px) saturate(130%);
       -webkit-backdrop-filter: blur(16px) saturate(130%);
       box-shadow: var(--shadow-sm);
     }
     #kb:hover {
-      color: #f4efff; background: rgba(38, 31, 55, .78);
+      color: #fdf3dc; background: rgba(56, 32, 82, .82);
       border-color: var(--stroke-strong); transform: translateY(-1px);
     }
 
     #unmute, #newtab {
       padding: 11px 18px; font-size: 13px; font-weight: 550;
-      color: #f3eefd;
-      background: rgba(30, 25, 44, .72);
+      color: #f7ecff;
+      background: rgba(40, 22, 60, .72);
       border: 1px solid var(--stroke);
       backdrop-filter: blur(16px) saturate(130%);
       -webkit-backdrop-filter: blur(16px) saturate(130%);
       box-shadow: var(--shadow-sm);
       text-decoration: none;
     }
-    #unmute:hover, #newtab:hover { background: rgba(46, 38, 66, .85); border-color: var(--stroke-strong); }
+    #unmute:hover, #newtab:hover { background: rgba(62, 36, 92, .85); border-color: var(--stroke-strong); }
     #unmute[hidden], #newtab[hidden] { display: none; }
 
     /* ── message input ────────────────────────────────────────────────── */
@@ -244,7 +346,7 @@
       display: flex; align-items: center; gap: 8px;
       width: min(520px, 92vw); pointer-events: auto;
       padding: 6px 6px 6px 4px;
-      background: rgba(20, 16, 30, .68);
+      background: rgba(32, 18, 48, .72);
       border: 1px solid var(--stroke);
       border-radius: 999px;
       backdrop-filter: blur(20px) saturate(140%);
@@ -254,8 +356,8 @@
     }
     #typeform[hidden] { display: none; }
     #typeform:focus-within {
-      border-color: rgba(185, 167, 255, .4);
-      box-shadow: var(--shadow-lg), 0 0 0 3px rgba(185, 167, 255, .1);
+      border-color: rgba(240, 215, 160, .42);
+      box-shadow: var(--shadow-lg), 0 0 0 3px rgba(183, 140, 255, .14);
     }
     #typed {
       flex: 1; min-width: 0;
@@ -265,11 +367,11 @@
     }
     #typed::placeholder { color: var(--ink-faint); }
     #typeform button {
-      padding: 11px 20px; font-size: 13.5px; font-weight: 600; color: #17111f;
-      background: linear-gradient(135deg, #cdbcf8, #ffb2cf);
+      padding: 11px 20px; font-size: 13.5px; font-weight: 600; color: #1a0d2a;
+      background: linear-gradient(135deg, #c9a2ff, #ffa8d3);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5);
     }
-    #typeform button:hover { filter: brightness(1.05); }
+    #typeform button:hover { filter: brightness(1.06); }
 
     #status {
       font-size: 11.5px; letter-spacing: .015em; text-align: center;
@@ -281,7 +383,9 @@
     /* ── boot ─────────────────────────────────────────────────────────── */
     #boot {
       position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
-      background: radial-gradient(90% 70% at 50% 32%, #191426 0%, #0c0a13 58%, #08070d 100%);
+      background:
+        radial-gradient(60% 40% at 50% 34%, rgba(150, 104, 232, .16), rgba(150, 104, 232, 0) 70%),
+        radial-gradient(90% 70% at 50% 32%, #1e1032 0%, #120a1f 58%, #09040f 100%);
       color: var(--ink);
       transition: opacity .55s var(--ease);
     }
@@ -289,14 +393,14 @@
     .bootcard { width: min(340px, 82vw); text-align: center; }
     .bootmark {
       width: 46px; height: 46px; margin: 0 auto 18px; border-radius: 50%;
-      background: linear-gradient(140deg, rgba(185, 167, 255, .9), rgba(255, 158, 203, .85));
-      box-shadow: 0 0 0 6px rgba(185, 167, 255, .08), 0 0 34px rgba(185, 167, 255, .3);
+      background: linear-gradient(140deg, rgba(201, 162, 255, .95), rgba(255, 166, 213, .9));
+      box-shadow: 0 0 0 6px rgba(240, 215, 160, .10), 0 0 34px rgba(183, 140, 255, .38);
       animation: breathe 3s ease-in-out infinite;
     }
-    #boot .boottitle { font-size: 14.5px; font-weight: 500; letter-spacing: .01em; }
+    #boot .boottitle { font-family: var(--serif); font-size: 15px; font-weight: 500; letter-spacing: .04em; }
     #boot small {
-      display: block; margin-top: 7px; font-size: 12px; color: var(--ink-faint);
-      letter-spacing: .02em;
+      display: block; margin-top: 7px; font-family: var(--font);
+      font-size: 12px; color: var(--ink-faint); letter-spacing: .02em;
     }
     #bootmsg {
       margin-top: 20px; font-size: 12px; color: var(--ink-soft); min-height: 17px;
@@ -309,7 +413,7 @@
     #bootbar[hidden] { display: none; }
     #bootfill {
       display: block; height: 100%; width: 0%; border-radius: 999px;
-      background: linear-gradient(90deg, var(--lavender), var(--pink));
+      background: linear-gradient(90deg, var(--lavender), var(--pink), var(--gold));
       transition: width .4s var(--ease);
     }
     #bootretry, #bootskip {
@@ -325,7 +429,7 @@
     #panel {
       position: fixed; inset: 0; z-index: 6; display: none; place-items: center;
       padding: 18px;
-      background: rgba(6, 5, 10, .66);
+      background: rgba(8, 4, 16, .68);
       backdrop-filter: blur(10px) saturate(120%);
       -webkit-backdrop-filter: blur(10px) saturate(120%);
     }
@@ -334,10 +438,10 @@
     .card {
       width: min(500px, 100%); max-height: min(84vh, 660px);
       display: flex; flex-direction: column; overflow: hidden;
-      background: linear-gradient(160deg, #181325 0%, #120f1c 62%, #0f0c17 100%);
-      border: 1px solid var(--stroke);
+      background: linear-gradient(160deg, #251338 0%, #190d29 62%, #120a1d 100%);
+      border: 1px solid rgba(240, 215, 160, .20);
       border-radius: 22px;
-      box-shadow: 0 34px 80px rgba(3, 2, 6, .68), inset 0 1px 0 rgba(255, 255, 255, .05);
+      box-shadow: 0 34px 80px rgba(3, 1, 8, .70), inset 0 1px 0 rgba(255, 255, 255, .06);
       animation: rise .26s var(--ease);
     }
     @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
@@ -346,29 +450,29 @@
       padding: 18px 20px 10px;
     }
     .card h2 {
-      margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: .01em;
-      color: #f4efff;
+      margin: 0; font-family: var(--serif); font-size: 15px; font-weight: 600;
+      letter-spacing: .04em; color: #f8ecd6;
     }
     .card h3 {
       margin: 18px 0 8px; font-size: 10.5px; font-weight: 600;
-      letter-spacing: .18em; text-transform: uppercase;
-      color: var(--lavender); opacity: .82;
+      letter-spacing: .2em; text-transform: uppercase;
+      color: var(--gold); opacity: .85;
     }
     .card .body {
       overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px;
-      scrollbar-width: thin; scrollbar-color: rgba(185, 167, 255, .28) transparent;
+      scrollbar-width: thin; scrollbar-color: rgba(183, 140, 255, .28) transparent;
     }
     .card .body::-webkit-scrollbar { width: 6px; }
-    .card .body::-webkit-scrollbar-thumb { background: rgba(185, 167, 255, .26); border-radius: 999px; }
+    .card .body::-webkit-scrollbar-thumb { background: rgba(183, 140, 255, .26); border-radius: 999px; }
     .icon {
       padding: 5px 9px; font-size: 14px; color: var(--ink-faint);
       background: transparent; border-radius: 9px;
     }
-    .icon:hover { color: var(--ink); background: rgba(255, 255, 255, .06); }
+    .icon:hover { color: var(--gold); background: rgba(255, 255, 255, .06); }
     .hint { margin: 9px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-soft); }
     .btn {
-      padding: 10px 16px; font-size: 13px; font-weight: 600; color: #17111f;
-      background: linear-gradient(135deg, #cdbcf8, #e4b9e2);
+      padding: 10px 16px; font-size: 13px; font-weight: 600; color: #1a0d2a;
+      background: linear-gradient(135deg, #c9a2ff, #e6b4e6);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
     }
     .btn:hover { filter: brightness(1.06); }
@@ -378,10 +482,10 @@
     }
     .btn.ghost:hover { background: rgba(255, 255, 255, .1); border-color: var(--stroke-strong); }
     .btn.danger {
-      color: #ffb3cc; background: transparent;
-      border: 1px solid rgba(255, 158, 203, .28);
+      color: #ffb0d0; background: transparent;
+      border: 1px solid rgba(255, 166, 213, .30);
     }
-    .btn.danger:hover { background: rgba(255, 158, 203, .1); }
+    .btn.danger:hover { background: rgba(255, 166, 213, .1); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
     select {
       flex: 1; min-width: 168px; font-size: 13px; color: var(--ink);
@@ -389,7 +493,7 @@
       border: 1px solid var(--stroke); background: rgba(255, 255, 255, .045);
       outline: none;
     }
-    select:focus { border-color: rgba(185, 167, 255, .5); }
+    select:focus { border-color: rgba(240, 215, 160, .5); }
     #brainbar {
       margin-top: 10px; height: 3px; border-radius: 999px; overflow: hidden;
       background: rgba(255, 255, 255, .07);
@@ -405,13 +509,13 @@
       display: flex; align-items: flex-start; gap: 7px;
       padding: 10px 11px; border-radius: 12px; font-size: 13.5px; line-height: 1.5;
       color: var(--ink); background: rgba(255, 255, 255, .045);
-      border: 1px solid rgba(255, 255, 255, .05);
+      border: 1px solid rgba(240, 215, 160, .09);
     }
     #memlist li span { flex: 1; }
     #memlist input {
       flex: 1; font-size: 13.5px; color: var(--ink);
       padding: 6px 9px; border-radius: 9px;
-      border: 1px solid var(--stroke); background: rgba(10, 8, 16, .5); outline: none;
+      border: 1px solid var(--stroke); background: rgba(10, 5, 18, .55); outline: none;
     }
     #memempty { margin: 0; font-size: 13px; color: var(--ink-faint); }
 
@@ -435,6 +539,7 @@
     @media (max-width: 900px) {
       #line { max-width: min(560px, 92vw); }
       #mic { min-width: 160px; padding: 12px 20px; }
+      .lantern { display: none; }
     }
 
     /* Phones: everything stacks, the card takes the width, controls shrink. */
@@ -451,10 +556,13 @@
       #kb { width: 42px; height: 42px; }
       #typeform { width: 100%; }
       #status { font-size: 11px; }
+      .moon { width: 58vw; opacity: .42; }
+      .branch { width: 74vw; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+      #petals { display: none; }
     }
   </style>
   <script type="importmap">
@@ -468,9 +576,95 @@
   </script>
 </head>
 <body>
+  <!-- The shrine she stands in. Painted here rather than in WebGL so it costs
+       nothing and stays sharp at any size. -->
+  <div id="backdrop" aria-hidden="true">
+    <div class="stars"></div>
+    <div class="moon"></div>
+    <div class="hill hill-far"></div>
+    <div class="hill"></div>
+    <div class="electro"></div>
+  </div>
+
+  <!-- Boughs and lanterns in front of the grade, close to the camera. -->
+  <div id="ornaments" aria-hidden="true">
+    <svg class="branch branch-l" viewBox="0 0 520 360" preserveAspectRatio="xMinYMin meet" aria-hidden="true">
+      <defs>
+        <g id="bloom-l">
+          <g fill="#ffc3e4">
+            <circle cx="0" cy="-7" r="6"/><circle cx="7" cy="-2" r="6"/>
+            <circle cx="4" cy="6" r="6"/><circle cx="-4" cy="6" r="6"/><circle cx="-7" cy="-2" r="6"/>
+          </g>
+          <circle cx="0" cy="0" r="2.5" fill="#f9e3b8"/>
+        </g>
+      </defs>
+      <g fill="none" stroke="#2b1040" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-20 30 C 110 46 180 92 246 168" stroke-width="15"/>
+        <path d="M96 52 C 140 60 176 82 202 112" stroke-width="8"/>
+        <path d="M150 92 C 186 96 214 112 232 136" stroke-width="5"/>
+        <path d="M40 44 C 46 92 68 128 104 152" stroke-width="6"/>
+        <path d="M246 168 C 268 178 288 196 300 218" stroke-width="5"/>
+      </g>
+      <g>
+      <use href="#bloom-l" transform="translate(240,158) scale(1.15)"/>
+      <use href="#bloom-l" transform="translate(206,112) scale(0.9)"/>
+      <use href="#bloom-l" transform="translate(160,88) scale(1.0)"/>
+      <use href="#bloom-l" transform="translate(104,150) scale(1.0)"/>
+      <use href="#bloom-l" transform="translate(60,66) scale(0.85)"/>
+      <use href="#bloom-l" transform="translate(292,214) scale(0.9)"/>
+      <use href="#bloom-l" transform="translate(120,44) scale(0.8)"/>
+      <use href="#bloom-l" transform="translate(250,104) scale(0.7)"/>
+      </g>
+    </svg>
+    <svg class="branch branch-r" viewBox="0 0 520 360" preserveAspectRatio="xMinYMin meet" aria-hidden="true">
+      <defs>
+        <g id="bloom-r">
+          <g fill="#ffc3e4">
+            <circle cx="0" cy="-7" r="6"/><circle cx="7" cy="-2" r="6"/>
+            <circle cx="4" cy="6" r="6"/><circle cx="-4" cy="6" r="6"/><circle cx="-7" cy="-2" r="6"/>
+          </g>
+          <circle cx="0" cy="0" r="2.5" fill="#f9e3b8"/>
+        </g>
+      </defs>
+      <g fill="none" stroke="#2b1040" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-20 30 C 110 46 180 92 246 168" stroke-width="15"/>
+        <path d="M96 52 C 140 60 176 82 202 112" stroke-width="8"/>
+        <path d="M150 92 C 186 96 214 112 232 136" stroke-width="5"/>
+        <path d="M40 44 C 46 92 68 128 104 152" stroke-width="6"/>
+        <path d="M246 168 C 268 178 288 196 300 218" stroke-width="5"/>
+      </g>
+      <g>
+      <use href="#bloom-r" transform="translate(240,158) scale(1.15)"/>
+      <use href="#bloom-r" transform="translate(206,112) scale(0.9)"/>
+      <use href="#bloom-r" transform="translate(160,88) scale(1.0)"/>
+      <use href="#bloom-r" transform="translate(104,150) scale(1.0)"/>
+      <use href="#bloom-r" transform="translate(60,66) scale(0.85)"/>
+      <use href="#bloom-r" transform="translate(292,214) scale(0.9)"/>
+      <use href="#bloom-r" transform="translate(120,44) scale(0.8)"/>
+      <use href="#bloom-r" transform="translate(250,104) scale(0.7)"/>
+      </g>
+    </svg>
+    <div class="lantern lantern-l"></div>
+    <div class="lantern lantern-r"></div>
+  </div>
+
   <div id="scene"></div>
   <div id="atmosphere" aria-hidden="true"></div>
   <div id="glow" aria-hidden="true"></div>
+  <div id="petals" aria-hidden="true">
+    <i style="--x:6%;  --d:19s; --dl:-3s;  --o:.48; --s:.85"></i>
+    <i style="--x:15%; --d:23s; --dl:-11s; --o:.38; --s:.7"></i>
+    <i style="--x:24%; --d:17s; --dl:-6s;  --o:.55; --s:1"></i>
+    <i style="--x:33%; --d:26s; --dl:-19s; --o:.3;  --s:.65"></i>
+    <i style="--x:42%; --d:21s; --dl:-2s;  --o:.45; --s:.9"></i>
+    <i style="--x:52%; --d:28s; --dl:-14s; --o:.34; --s:.75"></i>
+    <i style="--x:61%; --d:18s; --dl:-8s;  --o:.52; --s:1.05"></i>
+    <i style="--x:69%; --d:24s; --dl:-17s; --o:.36; --s:.7"></i>
+    <i style="--x:77%; --d:20s; --dl:-5s;  --o:.5;  --s:.95"></i>
+    <i style="--x:85%; --d:27s; --dl:-22s; --o:.32; --s:.7"></i>
+    <i style="--x:92%; --d:16s; --dl:-9s;  --o:.55; --s:1"></i>
+    <i style="--x:98%; --d:29s; --dl:-25s; --o:.28; --s:.6"></i>
+  </div>
 
   <header id="topbar">
     <button id="settings" class="brand" type="button" title="Her voice, brain and memory" aria-label="Her voice, brain and memory">
@@ -548,6 +742,6 @@
   </div>
 
   <!-- versioned so a browser can never keep serving an older build of her voice -->
-  <script type="module" src="./app.js?v=33"></script>
+  <script type="module" src="./app.js?v=34"></script>
 </body>
 </html>
