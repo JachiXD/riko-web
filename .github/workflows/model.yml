@@ -2,8 +2,8 @@ name: Set her body from a model zip
 
 # Drop a *.vrm.zip in the repository root and this turns it into riko.vrm: it
 # unpacks the newest archive, shrinks it with scripts/shrink-vrm.mjs (which
-# keeps the VRM rig, bones and materials intact) and commits the result, which
-# is the file the page actually loads.
+# keeps the VRM rig, bones and materials intact), writes the expression groups
+# her page drives and commits the result, which is the file the page loads.
 on:
   push:
     paths:
@@ -36,6 +36,9 @@ jobs:
           set -euo pipefail
           node scripts/shrink-vrm.mjs raw-model.vrm riko.vrm || cp raw-model.vrm riko.vrm
           ls -l riko.vrm
+
+      - name: Give the model her face expressions
+        run: python3 scripts/add-expressions.py riko.vrm
 
       - name: Commit riko.vrm
         run: |
