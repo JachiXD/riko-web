@@ -13,7 +13,7 @@ import { Memory } from './memory.js?v=29';
 import { LocalBrain, LOCAL_MODELS, buildMessages, reflexReply, extractFacts } from './brain.js?v=31';
 import { GroqBrain } from './groq-brain.js?v=30';
 import { FishVoice } from './fish-voice.js?v=29';
-import { Persona } from './persona.js?v=3';
+import { Persona } from './persona.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 

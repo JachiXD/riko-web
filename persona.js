@@ -49,7 +49,7 @@ export const MOOD_NAMES = new Set([
 /* Order matters: the first line that matches wins, and the specific moods come
    before the generic ones. */
 const MOOD_RULES = [
-  ['jealous', /\b(who (?:is|was) (?:she|he|that)|another (?:girl|boy|person)|someone else|other (?:people|girls|guys)|your ex|busy with (?:her|him|them)|talking to someone|replaced me|backup plan|left me)\b/i],
+  ['jealous', /\b(who (?:is|was) (?:she|he|that)|another (?:girl|boy|person|ai|assistant|bot|chatbot|model)|someone else|other (?:people|girls|guys)|your ex|busy with (?:her|him|them)|talking to someone|chatting with|replaced me|backup plan|left me)\b/i],
   ['affectionate', /\b(miss(?:ed)? you|i love you|i like you|stay with me|don't go|come here|you'?re mine|my favou?rite|always here|glad you'?re back|glad you came back|glad you are back)\b/i],
   ['mischievous', /\b(let'?s see|watch this|i dare|bet you|want to know a secret|guess what|i have an idea|don'?t tell anyone)\b/i],
   ['shy', /\b(embarrass\w*|blush\w*|don't look|stop it|too kind|flatter|i wasn't|shut up,? you)\b/i],
@@ -977,7 +977,12 @@ export class Persona {
     if (last) return last;
     const felt = moodFromReply(english);
     if (felt) return felt;
-    if (this.lastUserMood === 'supportive') return 'supportive';
+    // If her sentence stayed neutral, the feeling they brought in still shows
+    // on her face. This is what makes a jealous or affectionate beat visible
+    // even when her answer is calm.
+    if (['supportive', 'jealous', 'affectionate', 'annoyed', 'competitive'].includes(this.lastUserMood)) {
+      return this.lastUserMood;
+    }
     return this.mood;
   }
 
@@ -1022,6 +1027,11 @@ export class Persona {
       parts.push('Their last message was serious. Drop the teasing completely, be warm, and let them talk.');
     } else if (this.lastUserMood) {
       parts.push(`Their last message read as ${this.lastUserMood}; answer that feeling, not just the words.`);
+    }
+    if (this.lastUserMood === 'jealous') {
+      parts.push('They just mentioned someone else. Be a little possessive here: one playful, dry line ("Oh, so I am the backup plan now"), a narrowed look between the words, then answer what they actually said. No threats, no guilt, no telling them who they may talk to.');
+    } else if (this.lastUserMood === 'affectionate') {
+      parts.push('They were warm to you. Let that land: say something soft and a little flustered before the clever line comes back.');
     }
     if (this.game) {
       parts.push(`You are in the middle of ${this.game.def.label}. Stay in the game, stay competitive, and do not restart it.`);
