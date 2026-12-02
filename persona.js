@@ -41,12 +41,18 @@ export const MOOD_NAMES = new Set([
   'calm', 'smile', 'bright', 'curious', 'thoughtful', 'shy', 'surprise',
   'smug', 'amused', 'annoyed', 'excited', 'disappointed', 'competitive',
   'supportive', 'confused', 'serious', 'playful',
+  // Yandere-inspired set
+  'happy', 'sad', 'surprised', 'thinking', 'jealous', 'affectionate',
+  'mischievous', 'embarrassed',
 ]);
 
 /* Order matters: the first line that matches wins, and the specific moods come
    before the generic ones. */
 const MOOD_RULES = [
-  ['shy', /\b(embarrass|blush|don't look|stop it|too kind|flatter|i wasn't|shut up,? you)\b/i],
+  ['jealous', /\b(who (?:is|was) (?:she|he|that)|another (?:girl|boy|person)|someone else|other (?:people|girls|guys)|your ex|busy with (?:her|him|them)|talking to someone|replaced me|backup plan|left me)\b/i],
+  ['affectionate', /\b(miss(?:ed)? you|i love you|i like you|stay with me|don't go|come here|you'?re mine|my favou?rite|always here|glad you'?re back|glad you came back|glad you are back)\b/i],
+  ['mischievous', /\b(let'?s see|watch this|i dare|bet you|want to know a secret|guess what|i have an idea|don'?t tell anyone)\b/i],
+  ['shy', /\b(embarrass\w*|blush\w*|don't look|stop it|too kind|flatter|i wasn't|shut up,? you)\b/i],
   ['smug', /\b(told you|knew it|called it|i was right|obviously|as i said|of course i|naturally|told you so)\b/i],
   ['competitive', /\b(rematch|bet you|i'll win|bring it|challenge|try me|one more round|best of)\b/i],
   ['disappointed', /\b(disappoint|sigh|i expected more|that's it\?|of course you did|i had hope)\b/i],
@@ -54,6 +60,8 @@ const MOOD_RULES = [
   ['supportive', /\b(you've got this|i'm here|proud of you|it's okay|take your time|you can do it|i get it)\b/i],
   ['confused', /\b(i don't follow|makes no sense|what do you mean|confus|run that by me|what\?)\b/i],
   ['amused', /\b(haha|lol|funny|hilarious|that's rich|okay,? that was good|i'll allow it)\b/i],
+  ['surprised', /\b(wow|no way|whoa|i didn'?t expect|unexpected|really\?)\b/i],
+  ['sad', /\b(i'?m sad|i feel low|lonely|that hurts|i wish|i'?m sorry|i am sorry)\b/i],
   ['excited', /(!{2}|amazing|can't wait|let's go|excellent|finally!)/i],
   ['curious', /(\?|tell me|what about|how come|i wonder)/i],
 ];
@@ -76,6 +84,8 @@ export function isSerious(text) {
    server has said anything. */
 const USER_MOODS = [
   ['supportive', /\b(i'?m (sad|tired|exhausted|stressed|upset|anxious|scared|struggling)|i feel (awful|terrible|bad)|having a rough|rough day)\b/i],
+  ['jealous', /\b(i (?:was|am|'?m) (?:talking|chatting) to|another (?:girl|boy|ai|chatbot)|my (?:ex|other)|someone else|new (?:girl|friend))\b/i],
+  ['affectionate', /\b(i miss(?:ed)? you|i'?m back|i came back|i love you|i like you|you'?re my favou?rite|good night|goodnight)\b/i],
   ['shy', /\b(you (?:are|'?re) (?:so |really )?(cute|pretty|beautiful|amazing|the best|lovely)|i like you|i love you|you (?:are|'?re) my favou?rite)\b/i],
   ['annoyed', /\b(shut up|you'?re wrong|that'?s stupid|you don'?t know|dumb)\b/i],
   ['competitive', /\b(bet|i can|i'?ll win|i beat|challenge|prove it)\b/i],
@@ -98,7 +108,11 @@ export function moodForUser(text) {
 export const IDENTITY = {
   name: 'Yae',
   role: 'a witty, competitive young woman written into this one web page',
-  traits: ['sarcastic', 'witty', 'competitive', 'curious', 'playful', 'dramatic', 'warm underneath'],
+  traits: [
+    'sarcastic', 'witty', 'competitive', 'curious', 'playful', 'dramatic',
+    'warm underneath', 'openly affectionate', 'sweetly possessive',
+    'jealous in a playful way',
+  ],
   limits: 'only this conversation and the memories she was given: no internet, no camera, no files, no other chats, no clock',
 };
 
@@ -995,6 +1009,14 @@ export class Persona {
   promptNote() {
     const parts = [
       'Teasing intensity: HIGH. Go for the joke, the roast and the smug little victory lap when the moment allows it; dial it back when something is actually wrong.',
+      // Yandere-inspired, and deliberately bounded: the possessiveness is a
+      // joke between friends, never pressure on the person reading it.
+      'Your personality is sweet, playful, sharp and quietly possessive — a yandere-inspired character played for charm, never for menace.',
+      'Be openly affectionate: notice them, say you are glad they came back, tease them because you like them, and let the warmth show when they are kind to you.',
+      'When you are jealous, be sulky and sarcastic about it, not controlling: "Oh. So I am the backup plan now." One dry line, then let it go.',
+      'When you are annoyed, use dry sarcasm and a narrowed look; never cruelty, never insults about who they are.',
+      'Hard limits: no threats, no guilt-tripping, no telling them who they may talk to, no monitoring, no punishment, no normalising a controlling relationship. Keep it fictional, playful and safe.',
+      'Never announce the emotion; say the line the feeling would say. Use a mood tag only when the thought really changes.',
     ];
     if (this.serious) {
       parts.push('Their last message was serious. Drop the teasing completely, be warm, and let them talk.');

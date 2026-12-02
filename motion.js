@@ -8,8 +8,8 @@
 import {
   clamp, envelope, resetChannels, mixChannels,
   GESTURES, SPEECH_POOL, IDLE_POOL, LISTEN_POOL, THINK_POOL, EXCITED_POOL,
-} from './gestures.js?v=30';
-import { applyFingers } from './rig.js?v=30';
+} from './gestures.js?v=36';
+import { applyFingers } from './rig.js?v=36';
 
 // Her face is the performance now, so the body only hints at what she is
 // doing. Everything from the shoulders down is scaled back hard.
@@ -200,9 +200,14 @@ function layerMood(av, ch) {
   ch.head.tilt += av.moodTilt || 0;
   ch.head.turn += av.moodTurn || 0;
   ch.head.nod += av.moodNod || 0;
-  // A slow, breathing nod while she holds the viewer's eye.
-  ch.head.nod += Math.sin(av.time * 0.52) * 0.006;
-  ch.head.tilt += Math.sin(av.time * 0.31 + 1.2) * 0.005;
+  // The controller owns the breathing, listening nods, speech nods and the
+  // gaze lead. Adding it here means the body and the eyes agree every frame.
+  const head = av.animator?.head;
+  if (head) {
+    ch.head.nod += head.nod;
+    ch.head.turn += head.turn;
+    ch.head.tilt += head.tilt;
+  }
 }
 
 export function buildChannels(av, d) {

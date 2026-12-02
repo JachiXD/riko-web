@@ -6,8 +6,8 @@
 // treated as a small set of named moods that fade into each other, with the
 // words adding a temporary tint on top.
 
-import { clamp, approach } from './gestures.js?v=30';
-import { VISEMES } from './rig.js?v=30';
+import { clamp, approach } from './gestures.js?v=36';
+import { VISEMES } from './rig.js?v=36';
 
 export const EMOTION_WORDS = {
   happy: /(happy|glad|love|lovely|great|nice|wonderful|good|cute|fun|laugh|haha|yay|beautiful|sweet|proud|excited|awesome|thank|welcome back)/gi,
@@ -17,8 +17,31 @@ export const EMOTION_WORDS = {
   shy: /(shy|embarrass|blush|fluster|careful|compliment|you are too kind|stop it)/gi,
 };
 
-/* Kokoro does not expose phonemes, so mouth shapes are estimated from the
-   letters she is about to say; loudness does the rest. */
+/* Neither voice exposes phonemes, and she speaks Japanese, so the mouth shapes
+   are estimated from the kana she is about to say. Each kana carries exactly
+   one vowel, which is what a viseme needs. */
+const KANA_ROWS = {
+  aa: 'あかさたなはまやらわがざだばぱぁゃアカサタナハマヤラワガザダバパァャ',
+  ih: 'いきしちにひみりぎじぢびぴぃイキシチニヒミリギジヂビピィ',
+  ou: 'うくすつぬふむゆるぐずづぶぷぅゅウクスツヌフムユルグズヅブプゥュ',
+  ee: 'えけせてねへめれげぜでべぺぇエケセテネヘメレゲゼデベペェ',
+  oh: 'おこそとのほもよろをごぞどぼぽぉょオコソトノホモヨロヲゴゾドボポォョ',
+};
+const KANA_VISEME = new Map();
+for (const [vowel, chars] of Object.entries(KANA_ROWS)) {
+  for (const ch of chars) KANA_VISEME.set(ch, { v: vowel, w: vowel === 'aa' ? 0.95 : 0.85, dur: 1 });
+}
+
+function kanaViseme(ch) {
+  const hit = KANA_VISEME.get(ch);
+  if (hit) return hit;
+  // ん closes the mouth, っ is a silent beat, and ー holds the vowel before it.
+  if (ch === 'ん' || ch === 'ン') return { v: null, w: 0.7, dur: 0.65 };
+  if (ch === 'っ' || ch === 'ッ') return { v: null, w: 0.85, dur: 0.4 };
+  if (ch === 'ー') return { v: null, w: 0.55, dur: 0.55 };
+  return null;
+}
+
 function visemeFor(ch) {
   switch (ch) {
     case 'a': return { v: 'aa', w: 0.95, dur: 1 };
@@ -43,11 +66,21 @@ export function buildVisemePlan(text) {
   const s = String(text || '').toLowerCase();
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (!/[a-z ]/.test(ch)) {
-      plan.push({ v: null, w: 0.8, dur: /[.!?]/.test(ch) ? 1.6 : 0.9 });
+    const kana = kanaViseme(ch);
+    if (kana) {
+      plan.push(kana);
       continue;
     }
-    plan.push(visemeFor(ch));
+    if (/[a-z ]/.test(ch)) {
+      plan.push(visemeFor(ch));
+      continue;
+    }
+    // Long vowels after a kana mark a held vowel, not a rest.
+    if (ch === 'ー' || ch === '〜') {
+      plan.push({ v: null, w: 0.55, dur: 0.55 });
+      continue;
+    }
+    plan.push({ v: null, w: 0.8, dur: /[.!?]/.test(ch) ? 1.6 : 0.9 });
   }
   return plan.length ? plan : [{ v: null, w: 0.5, dur: 1 }];
 }
@@ -140,6 +173,42 @@ export const MOODS = {
     happy: 0.04, relaxed: 0.16, surprised: 0.0, sad: 0.1, angry: 0.0,
     gaze: { x: 0, y: 0.02 }, tilt: 0.0, turn: 0.0, nod: 0.006,
   },
+  // The yandere-inspired set. The model only has five expression weights, so
+  // each mood is a distinct arrangement of those, plus gaze and head hints
+  // that do most of the work close up.
+  happy: {
+    happy: 0.72, relaxed: 0.2, surprised: 0.04, sad: 0.0, angry: 0.0,
+    gaze: { x: 0, y: 0.006 }, tilt: 0.03, turn: 0.0, nod: -0.014,
+  },
+  sad: {
+    happy: 0.02, relaxed: 0.08, surprised: 0.0, sad: 0.36, angry: 0.0,
+    gaze: { x: -0.03, y: -0.032 }, tilt: -0.02, turn: -0.03, nod: 0.022,
+  },
+  jealous: {
+    happy: 0.1, relaxed: 0.05, surprised: 0.04, sad: 0.12, angry: 0.24,
+    gaze: { x: 0.055, y: 0.004 }, tilt: -0.05, turn: 0.055, nod: 0.012,
+  },
+  affectionate: {
+    happy: 0.5, relaxed: 0.52, surprised: 0.0, sad: 0.0, angry: 0.0,
+    gaze: { x: 0.004, y: -0.004 }, tilt: 0.055, turn: 0.0, nod: -0.008,
+  },
+  mischievous: {
+    happy: 0.56, relaxed: 0.12, surprised: 0.08, sad: 0.0, angry: 0.04,
+    gaze: { x: 0.046, y: 0.006 }, tilt: 0.07, turn: 0.03, nod: -0.01,
+  },
+  embarrassed: {
+    happy: 0.3, relaxed: 0.34, surprised: 0.08, sad: 0.02, angry: 0.0,
+    gaze: { x: -0.052, y: -0.036 }, tilt: -0.07, turn: -0.034, nod: 0.02,
+  },
+  thinking: {
+    happy: 0.05, relaxed: 0.24, surprised: 0.02, sad: 0.04, angry: 0.0,
+    gaze: { x: -0.05, y: 0.026 }, tilt: 0.04, turn: -0.03, nod: 0.02,
+  },
+  // The name the mood tags use, so the server can ask for it directly.
+  surprised: {
+    happy: 0.1, relaxed: 0.0, surprised: 0.6, sad: 0.0, angry: 0.0,
+    gaze: { x: 0, y: -0.01 }, tilt: 0.02, turn: 0.0, nod: -0.02,
+  },
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -211,95 +280,30 @@ export function advanceMood(av, d) {
   av.moodNod = (av.moodNod || 0) + (mood.nod - (av.moodNod || 0)) * rate;
 }
 
-/* Mouth: the viseme timeline follows the clip's own clock rather than raw
-   loudness, so quiet syllables cannot make the mouth fall behind the words.
-   Openness is deliberately restrained — at this distance a wide mouth reads as
-   shouting. */
-export function advanceMouth(av, d) {
-  const targets = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
-  const level = av.mouthLevel;
-
-  if (av.speaking && av.plan.length) {
-    av.planProgress = Math.min(1, av.planProgress + d / av.planDuration);
-    const total = av.plan.reduce((sum, p) => sum + p.dur, 0);
-    let pos = av.planProgress * total;
-    let index = 0;
-    while (index < av.plan.length - 1 && pos > av.plan[index].dur) {
-      pos -= av.plan[index].dur;
-      index++;
-    }
-    const blend = clamp(pos / av.plan[index].dur, 0, 1);
-    const current = av.plan[index];
-    const next = av.plan[Math.min(av.plan.length - 1, index + 1)];
-    const mix = (a, b, w) => a * (1 - w) + b * w;
-    const shapeW = mix(current.w, next.w, blend * 0.5);
-    const openness = clamp(level * 2.1, 0, 1) * shapeW;
-
-    if (current.v) targets[current.v] += openness * 0.8;
-    if (blend > 0.45 && next.v) targets[next.v] += openness * 0.4 * blend;
-    // A little jaw opening on every voiced sound keeps it from looking stamped.
-    targets.aa += openness * 0.18;
-  }
-
-  av.lastTargets = { ...targets };
-  for (const key of VISEMES) {
-    const target = clamp(targets[key], 0, 1);
-    av.mouth[key] = approach(av.mouth[key], target, target > av.mouth[key] ? 26 : 13, d);
-  }
-}
-
-/* Blinks: irregular gaps, an occasional double blink, and a slower, heavier
-   blink now and then so it never looks metronomic. She blinks more often while
-   she is talking, the way people do. */
-export function advanceBlink(av, d) {
-  if (!av.blinkKey && !av.hasSplitBlink) return;
-  av.blinkWait -= d;
-  if (av.blinkWait <= 0 && av.blinkPhase < 0) {
-    av.blinkPhase = 0;
-    const roll = Math.random();
-    av.blinkDouble = roll < 0.16;
-    av.blinkSlow = roll > 0.88;
-    av.blinkWait = av.speaking ? 1.7 + Math.random() * 3.2 : 2.2 + Math.random() * 5.2;
-  }
-
-  const speed = av.blinkSlow ? 1.7 : 1;
-  let value = 0;
-  if (av.blinkPhase >= 0) {
-    av.blinkPhase += d / (0.14 * speed);
-    if (av.blinkPhase >= 1) {
-      av.blinkPhase += d / (0.07 * speed); // hold shut briefly
-      value = av.blinkPhase < 1.3 ? 1 : 0;
-      if (av.blinkPhase >= 1.4) {
-        if (av.blinkDouble) {
-          av.blinkDouble = false;
-          av.blinkPhase = 0;
-        } else {
-          av.blinkPhase = -1;
-          av.blinkSlow = false;
-        }
-      }
-    } else {
-      value = Math.sin(av.blinkPhase * Math.PI * 0.5);
-    }
-  }
-  av.eyeBlink = clamp(value * (1 - av.weights.thinking * 0.2), 0, 1);
-}
-
-export function applyExpressions(vrm, available, mouth, eyeBlink, emotion, moodName, names = {}) {
+/* Mouth and blinking live in animator.js. This file keeps the expression
+   stack, which is what the controller feeds into. */
+export function applyExpressions(vrm, available, mouth, eyeBlink, emotion, moodName, names = {}, squint = 0) {
   const manager = vrm?.expressionManager;
   if (!manager) return;
   const actual = (name) => names[name] || name;
-  if (available.has('blink')) manager.setValue(actual('blink'), eyeBlink || 0);
+  // Real blinks and the mood's narrowed lids share the same shape, so the
+  // wider of the two wins: a blink still closes her eyes fully.
+  const lid = Math.max(eyeBlink || 0, squint || 0);
+  if (available.has('blink')) manager.setValue(actual('blink'), lid);
   else if (available.has('blinkLeft') && available.has('blinkRight')) {
-    manager.setValue(actual('blinkLeft'), eyeBlink || 0);
-    manager.setValue(actual('blinkRight'), eyeBlink || 0);
+    manager.setValue(actual('blinkLeft'), lid);
+    manager.setValue(actual('blinkRight'), lid);
   }
 
   const soft = (name, value) => {
     if (available.has(name)) manager.setValue(actual(name), clamp(value, 0, 1));
   };
 
-  soft('happy', emotion.happy * 0.82);
+  // This model's "Happy" shape closes her eyes into smiling arcs somewhere
+  // around 0.25, which hides the eye animation that does most of the acting.
+  // Keep it as a small accent and let Relaxed carry the smile: same warmth,
+  // eyes still doing their job.
+  soft('happy', Math.min(0.22, emotion.happy * 0.5));
   soft('relaxed', (emotion.relaxed ?? 0) * 0.9);
   soft('sad', emotion.sad * 0.46);
   soft('angry', emotion.angry * 0.3);

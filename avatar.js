@@ -9,10 +9,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
-import { clamp, approach, emptyChannels } from './gestures.js?v=30';
-import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=30';
-import { buildVisemePlan, readEmotion, advanceMouth, advanceBlink, advanceMood, applyExpressions, MOODS } from './face.js?v=31';
-import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=31';
+import { clamp, approach, emptyChannels } from './gestures.js?v=36';
+import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=36';
+import { buildVisemePlan, readEmotion, advanceMood, applyExpressions, MOODS } from './face.js?v=36';
+import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=36';
+import { Animator } from './animator.js?v=36';
 
 const STATES = ['idle', 'listening', 'thinking', 'speaking', 'greeting', 'excited', 'confused', 'error'];
 
@@ -72,6 +73,11 @@ export class Avatar {
     this.lookOffset = new THREE.Vector3();
     this.lookAim = new THREE.Vector3();
     this.info = { visemes: [], fingers: 0, lookAt: false, bones: 0 };
+
+    // One controller owns gaze, blinking, lip-sync and head attention. The
+    // body layers in motion.js read its head values; nothing schedules a blink
+    // or a glance anywhere else.
+    this.animator = new Animator(this);
   }
 
   async load(url, onProgress) {
@@ -230,11 +236,39 @@ export class Avatar {
     this.scene.add(this.lookTarget);
     this.vrm.lookAt.target = this.lookTarget;
     this.gazeY = y;
+
+    // This VRM 0.x model declares very wide first-person ranges, and the
+    // built-in look-at therefore moves her pupils by under two degrees even
+    // when the target is right beside her head. Capture the eye rest pose and
+    // drive the two eye bones directly at a believable range instead.
+    this.eyes = [];
+    for (const side of ['left', 'right']) {
+      const node = this.vrm.humanoid.getRawBoneNode(`${side}Eye`);
+      if (node) this.eyes.push({ node, base: node.rotation.clone() });
+    }
+    if (this.eyes.length) this.vrm.lookAt.autoUpdate = false;
+  }
+
+  #applyEyes() {
+    if (!this.eyes?.length) return;
+    const gaze = this.animator?.gaze || { x: 0, y: 0 };
+    const distance = Math.max(0.3, this.lookTarget?.position.z || 1);
+    // The gaze target is already an offset at the camera plane, so this is the
+    // angle she would need to look at it. The head is already part-way there
+    // (and the neck adds its own share), so the eyes only take the remainder —
+    // otherwise a glance reads as two rotations stacked on top of each other.
+    const head = this.channels?.head || { nod: 0, turn: 0 };
+    const yaw = clamp(Math.atan2(gaze.x, distance) - head.turn * 1.25, -0.42, 0.42);
+    const pitch = clamp(Math.atan2(gaze.y, distance) - head.nod * 1.25, -0.26, 0.26);
+    for (const eye of this.eyes) {
+      eye.node.rotation.set(eye.base.x + pitch, eye.base.y + yaw, eye.base.z);
+    }
   }
 
   setState(next) {
     if (!STATES.includes(next) || this.state === next) return;
     this.state = next;
+    this.animator?.setState(next);
     if (next === 'thinking') this.deliberateBlink();
     if (next === 'error') this.setEmotion({ sad: 0.35, happy: 0 });
     if (next === 'greeting' || next === 'excited' || next === 'confused') {
@@ -296,8 +330,7 @@ export class Avatar {
   }
 
   deliberateBlink() {
-    this.blinkPhase = 0;
-    this.blinkWait = 2 + Math.random() * 2;
+    this.animator?.forceBlink();
   }
 
   buildPlan(text) {
@@ -310,6 +343,7 @@ export class Avatar {
 
   beginClause(text, duration) {
     beginClause(this, text, duration);
+    this.animator?.beginClause(text, duration);
   }
 
   endSpeech() {
@@ -345,6 +379,10 @@ export class Avatar {
 
     this.mouthLevel = approach(this.mouthLevel, this.speaking ? clamp(level, 0, 1) : 0, this.speaking ? 18 : 10, d);
 
+    // The controller runs before the body layers, so the head follows the eyes
+    // in the same frame instead of a frame late.
+    this.animator.update(d, this.speaking ? level : 0);
+
     buildChannels(this, d);
     applyChannels(this);
 
@@ -355,18 +393,19 @@ export class Avatar {
     applyLegs(this.rig, this.channels.legs.shift, this.channels.legs.knee);
 
     advanceMood(this, d);
-    advanceMouth(this, d);
-    advanceBlink(this, d);
     this.#updateGaze(d);
 
     // Slow enough that every expression reads as a transition, not a switch.
     for (const key in this.emotion) {
       this.emotion[key] = approach(this.emotion[key], this.emotionTarget[key], 1.9, d);
     }
-    applyExpressions(this.vrm, this.available, this.mouth, this.eyeBlink, this.emotion, this.moodName, this.exprNames);
+    applyExpressions(this.vrm, this.available, this.mouth, this.animator.blink, this.emotion, this.moodName, this.exprNames, this.animator.squint);
 
     this.#watchBoot();
     this.vrm.update(d);
+    // After vrm.update, and only after it: nothing in the model can overwrite
+    // the gaze once her eyes have been aimed for this frame.
+    this.#applyEyes();
     this.controls?.update();
   }
 
@@ -375,24 +414,15 @@ export class Avatar {
   }
 
   // Eye contact is the loudest thing on a face at this distance, so she holds
-  // the viewer and only glances away in small, brief darts.
+  // the viewer and only glances away in small, brief darts. The controller
+  // decides where; this only moves the point her eye bones are aimed at.
   #updateGaze(d) {
     if (!this.lookTarget) return;
     const hint = this.moodGaze || { x: 0, y: 0 };
-    this.nextIdleLook -= d;
-    if (this.nextIdleLook <= 0) {
-      this.nextIdleLook = this.state === 'thinking' ? 1.1 + Math.random() * 2.2 : 2.2 + Math.random() * 4.2;
-      const spread = this.weights.listening > 0.5 ? 0.05 : 0.13;
-      // Mostly tiny movements that read as saccades, occasionally a real glance.
-      const wide = Math.random() < 0.18 ? 1.9 : 1;
-      this.lookOffset.set((Math.random() - 0.5) * spread * wide, (Math.random() - 0.5) * spread * 0.55 * wide, 0);
-    }
-    if (this.state === 'thinking') this.lookOffset.lerp(new THREE.Vector3(-0.18, 0.07, 0), Math.min(1, d * 1.4));
-    else if (this.state === 'listening') this.lookOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, d * 1.6));
-
+    const gaze = this.animator?.gaze || { x: 0, y: 0 };
     const y = this.gazeY ?? this.frame.y;
-    this.lookAim.set(this.lookOffset.x + hint.x, y + this.lookOffset.y + hint.y, this.lookTarget.position.z);
-    this.lookTarget.position.lerp(this.lookAim, Math.min(1, d * 5));
+    this.lookAim.set(gaze.x + hint.x * 0.6, y + gaze.y + hint.y * 0.6, this.lookTarget.position.z);
+    this.lookTarget.position.lerp(this.lookAim, Math.min(1, d * 9));
   }
 
   getMouthShape() {
@@ -433,6 +463,11 @@ export class Avatar {
       bones,
       fingers,
       axes: this.armAxes,
+      animator: this.animator?.stats() || null,
+      eyes: this.eyes?.map((eye) => ({
+        x: +eye.node.rotation.x.toFixed(4),
+        y: +eye.node.rotation.y.toFixed(4),
+      })) || null,
     };
   }
 }

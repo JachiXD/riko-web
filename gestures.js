@@ -49,4 +49,4 @@ export const mixChannels = (into, spec, weight) => {
 
 // The gesture table itself lives in its own module; the helpers above are the
 // only thing every other module needs from here.
-export * from './gesture-library.js?v=29';
+export * from './gesture-library.js?v=36';

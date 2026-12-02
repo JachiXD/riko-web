@@ -8,7 +8,7 @@
 // axis, which is why the gestures never twist her arms.
 
 import * as THREE from 'three';
-import { clamp } from './gestures.js?v=29';
+import { clamp } from './gestures.js?v=36';
 
 const AXES = ['x', 'y', 'z'];
 

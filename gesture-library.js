@@ -1,6 +1,6 @@
 // Riko's gesture table: what she reaches for in each situation.
 
-import { clamp, smoothstep } from './gestures.js?v=29';
+import { clamp, smoothstep } from './gestures.js?v=36';
 
 const pulse = (p, at = 0.45, width = 0.5) => Math.sin(Math.PI * clamp((p - (at - width / 2)) / width, 0, 1));
 
