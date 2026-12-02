@@ -976,11 +976,17 @@ export class Persona {
     const last = [...serverMoods].reverse().find((m) => MOOD_NAMES.has(m));
     if (last) return last;
     const felt = moodFromReply(english);
+    // A jealousy or affection beat is the point of the reply, so it outranks
+    // the neutral curiosity her follow-up question would otherwise show. Only
+    // a clearly different, stronger feeling from her own words wins.
+    if (this.lastUserMood === 'jealous' && !['annoyed', 'sad', 'supportive'].includes(felt)) {
+      return 'jealous';
+    }
+    if (this.lastUserMood === 'affectionate' && !['surprised', 'sad', 'supportive'].includes(felt)) {
+      return 'affectionate';
+    }
     if (felt) return felt;
-    // If her sentence stayed neutral, the feeling they brought in still shows
-    // on her face. This is what makes a jealous or affectionate beat visible
-    // even when her answer is calm.
-    if (['supportive', 'jealous', 'affectionate', 'annoyed', 'competitive'].includes(this.lastUserMood)) {
+    if (['supportive', 'annoyed', 'competitive'].includes(this.lastUserMood)) {
       return this.lastUserMood;
     }
     return this.mood;
