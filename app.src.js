@@ -6,7 +6,7 @@
 // Her speech is Japanese and her subtitles are English. The two travel together
 // as segments from her server, so nothing can be said without being read.
 
-import { Avatar } from './avatar.js?v=36';
+import { Avatar } from './avatar.js?v=43';
 import { Voice } from './voice.js?v=30';
 import { Ears } from './ears.js?v=29';
 import { Memory } from './memory.js?v=29';
@@ -1246,7 +1246,10 @@ window.riko = {
     return avatar.getMouthDebug();
   },
   get emotion() {
-    return { ...avatar.emotion };
+    return { ...avatar.face };
+  },
+  get face() {
+    return avatar.getFaceDebug();
   },
   get facts() {
     return memory.facts.map((f) => f.text);

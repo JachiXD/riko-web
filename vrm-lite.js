@@ -1,12 +1,12 @@
-// Her body arrives as a converted model with dozens of MMD blend shapes per
-// mesh. three.js turns every one of them into a full float array over every
-// vertex the moment it parses the file, so a 44 MB download becomes roughly
-// 950 MB of browser memory — which is what was killing the tab.
+// Her body arrives as one mesh split into 25 material primitives, each carrying
+// the full set of 66 MMD facial blend shapes. Those primitives share one vertex
+// buffer, so three.js only parses each shape once; the real cost was that every
+// primitive drew its own copy of the morph texture on the GPU.
 //
-// The page drives eleven of those shapes. This strips the rest out of the glTF
-// JSON before three.js ever sees it, and renumbers the expression binds so the
-// ones that remain still land on the right slots. The rig, skinning, materials,
-// textures and animations are untouched, and so is her face.
+// avatar.js now merges those primitives into a single geometry with material
+// groups before the first frame, which makes the whole facial rig affordable.
+// Every shape is kept here so the expression controller can use brows, eye
+// shapes and mouth corners instead of only the five VRM emotion presets.
 //
 // It runs on whatever `riko.vrm` is deployed, so a bloated model can ship
 // without taking the tab down with it.
@@ -36,6 +36,7 @@ function trim(buffer) {
   const jsonText = new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLength));
   const doc = JSON.parse(jsonText);
 
+
   const kept = boundTargetIndices(doc);
   if (!kept.size) return buffer;
 
@@ -60,6 +61,11 @@ function trim(buffer) {
     }
     if (Array.isArray(names)) mesh.extras.targetNames = order.map((i) => names[i] ?? `target_${i}`);
     if (Array.isArray(mesh.weights)) mesh.weights = order.map((i) => mesh.weights[i] ?? 0);
+    // The loader can drop target names when it returns the JSON untouched; keep
+    // the kept names so the avatar can address the face by shape name.
+    if (meshIndex === 0 && Array.isArray(names)) {
+      globalThis.__rikoMorphNames = order.map((i) => names[i] ?? String(i));
+    }
   });
 
   if (!dropped) return buffer;
@@ -118,7 +124,18 @@ function trim(buffer) {
   return out;
 }
 
-// Every blend shape index some expression actually binds to.
+// The facial shapes the expression controller drives, on top of everything a
+// VRM expression already binds. Brows, eye shapes, mouth corners and visemes
+// are enough for every mood; the other two dozen PMX shapes (tongue, teeth,
+// star pupils, cat mouth variants) are not worth the vertex-shader cost on an
+// iPad.
+const FACE_SHAPES = new Set([
+  '上', '下', '困る', '怒り', '恥ずかしい', 'にこり', '真面目',
+  '笑い', 'なごみ', 'びっくり', '悲しむ', '怒り目', 'じと目', '喜び',
+  '下眼上', 'ハイライト消', '瞳小', 'ウィンク',
+  '口角上げ', 'にやり', 'ω', '口横狭め', 'あ２', 'ワ',
+]);
+
 function boundTargetIndices(doc) {
   const kept = new Set();
 
@@ -135,6 +152,11 @@ function boundTargetIndices(doc) {
         if (Number.isInteger(bind.index)) kept.add(bind.index);
       }
     }
+  }
+
+  const names = doc.meshes?.[0]?.extras?.targetNames;
+  if (Array.isArray(names)) {
+    names.forEach((name, index) => { if (FACE_SHAPES.has(name)) kept.add(index); });
   }
 
   return kept;

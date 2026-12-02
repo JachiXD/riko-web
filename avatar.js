@@ -9,11 +9,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
-import { clamp, approach, emptyChannels } from './gestures.js?v=36';
-import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=36';
-import { buildVisemePlan, readEmotion, advanceMood, applyExpressions, MOODS } from './face.js?v=36';
-import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=36';
-import { Animator } from './animator.js?v=36';
+import { clamp, approach, emptyChannels } from './gestures.js?v=43';
+import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=43';
+import { buildVisemePlan, readEmotion, advanceMood, applyFaceRig, FACE, MOODS } from './face.js?v=43';
+import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=43';
+import { Animator } from './animator.js?v=43';
 
 const STATES = ['idle', 'listening', 'thinking', 'speaking', 'greeting', 'excited', 'confused', 'error'];
 
@@ -38,10 +38,13 @@ export class Avatar {
     this.ready = false;
     this.greeted = false;
 
-    // Expression weights, all fading into each other rather than snapping:
-    // happy and relaxed do most of the work, the rest are small accents.
-    this.emotion = { happy: 0.12, relaxed: 0.14, sad: 0, surprised: 0, angry: 0 };
-    this.emotionTarget = { ...this.emotion };
+    // The face is the model's full 66-shape rig, not just the five VRM emotion
+    // presets. Morph-name weights are smoothed here so every mood is a
+    // transition; the brow, eye and mouth layers stay independent.
+    this.face = {};
+    this.faceTarget = {};
+    this.faceMesh = null;
+    this.faceShapes = [];
     this.moodName = 'calm';
     this.moodWait = 3 + Math.random() * 4;
     this.browWait = 4 + Math.random() * 5;
@@ -108,11 +111,17 @@ export class Avatar {
       if (onProgress && event.total) onProgress(event.loaded / event.total);
     });
 
+
     const vrm = gltf.userData.vrm;
     if (!vrm) throw new Error('riko.vrm did not contain a VRM model');
     this.vrm = vrm;
     VRMUtils.rotateVRM0(vrm);
     scene.add(vrm.scene);
+
+    // The body arrives as one mesh split into 25 material primitives that all
+    // share one vertex buffer. Merging them keeps the exact appearance and the
+    // full 66-shape face at 1/25th of the morph-texture memory.
+    this.#mergeMeshes(vrm);
 
     // Arms down. VRM 0.x models are mirrored on this axis.
     const arm = vrm.meta?.metaVersion === '0' ? -1.46 : 1.46;
@@ -127,6 +136,7 @@ export class Avatar {
     this.fingers = captured.fingers;
     this.deltas = emptyDeltas(this.rig);
     this.#setupExpressions();
+    this.#setupFace();
     this.#setupLookAt();
     this.armAxes = measureArms(vrm, this.rig);
 
@@ -136,6 +146,8 @@ export class Avatar {
       fingers: this.fingers.length,
       lookAt: !!vrm.lookAt,
       bones: Object.keys(this.rig).length,
+      expressions: this.expressionNames?.length || 0,
+      faceShapes: this.faceShapes.length,
     };
     return this.info;
   }
@@ -214,6 +226,7 @@ export class Avatar {
     // one of them "Surprised" and a name lookup alone would miss it.
     this.exprNames = {};
     const actual = Object.keys(manager.expressionMap || {});
+    this.expressionNames = actual;
     for (const key of wanted) {
       const real = actual.find((name) => name.toLowerCase() === key);
       if (real) {
@@ -223,6 +236,90 @@ export class Avatar {
     }
     this.blinkKey = this.available.has('blink');
     this.hasSplitBlink = this.available.has('blinkLeft') && this.available.has('blinkRight');
+  }
+
+  /**
+   * Collapses the 25 material primitives into one geometry with groups. They
+   * already share one vertex buffer; drawing them separately made three.js
+   * upload 25 copies of every morph target to the GPU. The material order and
+   * every index buffer are preserved, so this is pixel-identical.
+   */
+  #mergeMeshes(vrm) {
+    const meshes = [];
+    vrm.scene.traverse((object) => { if (object.isSkinnedMesh) meshes.push(object); });
+    if (!meshes.length) return;
+    const base = meshes[0].geometry;
+    const shared = meshes.every((mesh) => {
+      const g = mesh.geometry;
+      if (!g || !g.index || g.attributes.position !== base.attributes.position) return false;
+      for (const key in base.attributes) if (g.attributes[key] !== base.attributes[key]) return false;
+      for (const key in base.morphAttributes) {
+        const mine = g.morphAttributes[key];
+        const theirs = base.morphAttributes[key];
+        if (!mine || mine.length !== theirs.length || mine.some((attr, i) => attr !== theirs[i])) return false;
+      }
+      return true;
+    });
+    if (meshes.length < 2 || !shared) {
+      this.faceMesh = meshes[0];
+      return;
+    }
+
+    let total = 0;
+    for (const mesh of meshes) total += mesh.geometry.index.count;
+    const indices = new Uint32Array(total);
+    const groups = [];
+    let offset = 0;
+    for (let i = 0; i < meshes.length; i++) {
+      const index = meshes[i].geometry.index;
+      indices.set(index.array, offset);
+      groups.push([offset, index.count, i]);
+      offset += index.count;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    for (const key in base.attributes) geometry.setAttribute(key, base.attributes[key]);
+    for (const key in base.morphAttributes) geometry.morphAttributes[key] = base.morphAttributes[key];
+    geometry.morphTargetsRelative = base.morphTargetsRelative;
+    // Restore the facial shape names. The loader can drop them when it returns
+    // the GLB JSON untouched, and without them every shape is just an index.
+    const names = globalThis.__rikoMorphNames;
+    if (Array.isArray(names)) {
+      for (const key in geometry.morphAttributes) {
+        geometry.morphAttributes[key].forEach((attr, i) => { attr.name = names[i] || String(i); });
+      }
+    }
+    geometry.morphTargetDictionary = base.morphTargetDictionary;
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    for (const [start, count, materialIndex] of groups) geometry.addGroup(start, count, materialIndex);
+
+    const first = meshes[0];
+    const merged = new THREE.SkinnedMesh(geometry, meshes.map((mesh) => mesh.material));
+    merged.name = 'YaeMerged';
+    merged.position.copy(first.position);
+    merged.quaternion.copy(first.quaternion);
+    merged.scale.copy(first.scale);
+    merged.bindMode = first.bindMode;
+    merged.bindMatrix.copy(first.bindMatrix);
+    merged.bindMatrixInverse.copy(first.bindMatrixInverse);
+    merged.skeleton = first.skeleton;
+    merged.frustumCulled = false;
+    merged.renderOrder = first.renderOrder;
+    merged.castShadow = first.castShadow;
+    merged.receiveShadow = first.receiveShadow;
+    first.parent.add(merged);
+    for (const mesh of meshes) mesh.parent?.remove(mesh);
+
+    this.faceMesh = merged;
+    console.info(`[avatar] merged ${meshes.length} primitives into one skinned mesh`);
+  }
+
+  #setupFace() {
+    const mesh = this.faceMesh;
+    if (!mesh?.morphTargetDictionary) return;
+    this.faceShapes = Object.keys(mesh.morphTargetDictionary);
+    this.face = {};
+    this.faceTarget = {};
   }
 
   #setupLookAt() {
@@ -309,9 +406,11 @@ export class Avatar {
    * layer. Names are the ones face.js knows; an unknown one is ignored rather
    * than allowed to blank her expression.
    */
-  applyMood(name, hold = 5) {
-    if (!MOODS[name]) return false;
-    this.moodName = name;
+  applyMood(name, hold = 6) {
+    // Every mood the personality layer can emit has a face arrangement. An
+    // unknown name is ignored rather than allowed to blank her expression.
+    if (!FACE[name] && !MOODS[name]) return false;
+    this.moodName = FACE[name] ? name : 'calm';
     this.moodHold = clamp(hold, 0.5, 20);
     this.moodWait = this.moodHold;
     return true;
@@ -321,11 +420,15 @@ export class Avatar {
     const s = String(text || '');
     const felt = readEmotion(s);
     this.setEmotion(felt);
-    // A strong feeling also decides the mood on the spot, rather than waiting
-    // for the next slot.
-    if (felt.shy > 0.2) this.moodName = 'shy';
-    else if (felt.surprised > 0.28) this.moodName = 'surprise';
-    else if (felt.happy > 0.32) this.moodName = 'bright';
+    // The words tint the face immediately. They only pick the whole mood when
+    // nothing else has claimed it, so a teasing line cannot overwrite the
+    // emotion the reply itself asked for.
+    if (this.moodHold <= 0 && !this.speaking) {
+      if (felt.sad > 0.12) this.applyMood('sad', 3);
+      else if (felt.shy > 0.28) this.applyMood('embarrassed', 3);
+      else if (felt.surprised > 0.32) this.applyMood('surprised', 3);
+      else if (felt.happy > 0.34) this.applyMood('happy', 3);
+    }
     this.reactTo(s);
   }
 
@@ -395,14 +498,23 @@ export class Avatar {
     advanceMood(this, d);
     this.#updateGaze(d);
 
-    // Slow enough that every expression reads as a transition, not a switch.
-    for (const key in this.emotion) {
-      this.emotion[key] = approach(this.emotion[key], this.emotionTarget[key], 1.9, d);
+    // One smoothing pass over every morph channel that is active now or was
+    // active a moment ago. Arriving a little faster than leaving keeps
+    // expressions responsive without ever snapping.
+    const targets = this.faceTarget || {};
+    const channels = new Set([...Object.keys(this.face), ...Object.keys(targets)]);
+    for (const name of channels) {
+      const goal = targets[name] || 0;
+      const current = this.face[name] || 0;
+      this.face[name] = approach(current, goal, goal > current ? 5.4 : 3.1, d);
     }
-    applyExpressions(this.vrm, this.available, this.mouth, this.animator.blink, this.emotion, this.moodName, this.exprNames, this.animator.squint);
 
     this.#watchBoot();
     this.vrm.update(d);
+    // After vrm.update, because the expression manager writes its own (now
+    // unused) morph weights during that call. The visemes are added only to the
+    // mouth layer, so a smile or a scowl survives every spoken syllable.
+    applyFaceRig(this.faceMesh, this.face, this.mouth, this.animator.blink, this.animator.squint);
     // After vrm.update, and only after it: nothing in the model can overwrite
     // the gaze once her eyes have been aimed for this frame.
     this.#applyEyes();
@@ -423,6 +535,18 @@ export class Avatar {
     const y = this.gazeY ?? this.frame.y;
     this.lookAim.set(gaze.x + hint.x * 0.6, y + gaze.y + hint.y * 0.6, this.lookTarget.position.z);
     this.lookTarget.position.lerp(this.lookAim, Math.min(1, d * 9));
+  }
+
+  /** Debug view of the face layers, used while tuning a mood. */
+  getFaceDebug() {
+    return {
+      mood: this.moodName,
+      hold: +(this.moodHold || 0).toFixed(2),
+      state: this.state,
+      target: { ...this.faceTarget },
+      current: { ...this.face },
+      shapes: this.faceShapes.length,
+    };
   }
 
   getMouthShape() {
@@ -464,6 +588,9 @@ export class Avatar {
       fingers,
       axes: this.armAxes,
       animator: this.animator?.stats() || null,
+      mood: this.moodName,
+      moodHold: +(this.moodHold || 0).toFixed(2),
+      face: { ...this.face },
       eyes: this.eyes?.map((eye) => ({
         x: +eye.node.rotation.x.toFixed(4),
         y: +eye.node.rotation.y.toFixed(4),

@@ -6,8 +6,7 @@
 // treated as a small set of named moods that fade into each other, with the
 // words adding a temporary tint on top.
 
-import { clamp, approach } from './gestures.js?v=36';
-import { VISEMES } from './rig.js?v=36';
+import { clamp, approach } from './gestures.js?v=43';
 
 export const EMOTION_WORDS = {
   happy: /(happy|glad|love|lovely|great|nice|wonderful|good|cute|fun|laugh|haha|yay|beautiful|sweet|proud|excited|awesome|thank|welcome back)/gi,
@@ -213,62 +212,193 @@ export const MOODS = {
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-/* Picks what her face is doing, on a slow clock, and blends every channel
-   towards it. Nothing here changes instantly: the weights, the gaze and the
-   head all fade at their own rate. */
+/* ── the real face rig ──────────────────────────────────────────────────────
+   The model is a PMX conversion with 66 facial blend shapes. Only eleven were
+   exposed through the VRM expression presets, and those five emotion presets
+   are extremely coarse. The shapes below are the ones that actually move her
+   brows, eyelids and mouth corners, so each mood can be a distinct shape
+   combination instead of a different amount of the same smile.
+
+   Channels are grouped by layer, exactly as they are applied: brows, eyes and
+   mouth are independent, and the visemes add to the mouth layer without
+   touching the other two. */
+export const CHANNEL_MORPHS = {
+  browUp: '上',
+  browDown: '下',
+  browTrouble: '困る',
+  browAngry: '怒り',
+  browShy: '恥ずかしい',
+  browSmile: 'にこり',
+  browSerious: '真面目',
+
+  eyeSmile: '笑い',
+  eyeCalm: 'なごみ',
+  eyeWide: 'びっくり',
+  eyeSad: '悲しむ',
+  eyeAngry: '怒り目',
+  eyeNarrow: 'じと目',
+  eyeJoy: '喜び',
+  lowLid: '下眼上',
+  noHighlight: 'ハイライト消',
+  smallPupil: '瞳小',
+  wink: 'ウィンク',
+
+  mouthSmile: '口角上げ',
+  mouthSmirk: 'にやり',
+  mouthCat: 'ω',
+  mouthNarrow: '口横狭め',
+  mouthOpen: 'あ２',
+  mouthWideOpen: 'ワ',
+};
+
+const MORPH_NAMES = Object.values(CHANNEL_MORPHS);
+
+/* One arrangement of those channels per mood. Every value is a morph weight;
+   zero can be omitted. These are deliberately stronger than the old stack —
+   the previous version scaled every emotion down to under a quarter and then
+   capped the one strong smile, which is why her face read as blank. */
+export const FACE = {
+  calm: { browUp: 0.08, eyeCalm: 0.18, mouthSmile: 0.08 },
+  smile: { browUp: 0.3, browSmile: 0.24, eyeSmile: 0.12, eyeCalm: 0.3, mouthSmile: 0.62 },
+  bright: { browUp: 0.55, browSmile: 0.28, eyeSmile: 0.12, eyeCalm: 0.24, mouthSmile: 0.82, mouthOpen: 0.06 },
+  happy: { browUp: 0.6, browSmile: 0.34, eyeSmile: 0.14, eyeCalm: 0.3, mouthSmile: 0.95, mouthOpen: 0.1 },
+  excited: { browUp: 0.85, eyeWide: 0.5, eyeSmile: 0.08, mouthSmile: 0.72, mouthWideOpen: 0.34 },
+  curious: { browUp: 0.62, browTrouble: 0.16, eyeWide: 0.28, eyeCalm: 0.12, mouthSmile: 0.1 },
+  thoughtful: { browTrouble: 0.38, browDown: 0.12, eyeNarrow: 0.2, eyeCalm: 0.16, mouthNarrow: 0.22 },
+  thinking: { browTrouble: 0.45, browDown: 0.16, eyeNarrow: 0.34, eyeCalm: 0.12, mouthNarrow: 0.3 },
+  shy: { browTrouble: 0.55, browShy: 0.55, eyeCalm: 0.4, eyeSad: 0.16, mouthSmile: 0.18, mouthNarrow: 0.18 },
+  embarrassed: { browShy: 0.72, browTrouble: 0.55, eyeCalm: 0.34, eyeSad: 0.22, lowLid: 0.22, mouthSmile: 0.14, mouthNarrow: 0.24 },
+  surprise: { browUp: 0.9, eyeWide: 0.82, smallPupil: 0.22, mouthOpen: 0.55 },
+  surprised: { browUp: 0.9, eyeWide: 0.82, smallPupil: 0.22, mouthOpen: 0.55 },
+  smug: { browUp: 0.48, browAngry: 0.08, eyeNarrow: 0.46, eyeCalm: 0.16, mouthSmirk: 0.78 },
+  amused: { browUp: 0.4, eyeSmile: 0.16, eyeCalm: 0.24, mouthSmile: 0.58, mouthSmirk: 0.3 },
+  annoyed: { browDown: 0.58, browAngry: 0.38, eyeNarrow: 0.48, eyeAngry: 0.22, mouthNarrow: 0.58 },
+  jealous: { browDown: 0.46, browAngry: 0.32, eyeNarrow: 0.58, eyeAngry: 0.16, noHighlight: 0.6, smallPupil: 0.32, mouthSmile: 0.12, mouthNarrow: 0.3 },
+  sad: { browTrouble: 0.72, browDown: 0.2, eyeSad: 0.7, lowLid: 0.38, eyeCalm: 0.1, mouthNarrow: 0.42 },
+  disappointed: { browTrouble: 0.52, browDown: 0.22, eyeSad: 0.45, eyeNarrow: 0.26, lowLid: 0.2, mouthNarrow: 0.38 },
+  affectionate: { browUp: 0.22, browSmile: 0.42, eyeCalm: 0.75, eyeSmile: 0.16, lowLid: 0.36, mouthSmile: 0.75 },
+  playful: { browUp: 0.42, browSmile: 0.36, eyeSmile: 0.14, eyeNarrow: 0.1, wink: 0.38, mouthSmirk: 0.55, mouthSmile: 0.22 },
+  teasing: { browUp: 0.52, browSmile: 0.3, eyeNarrow: 0.24, eyeSmile: 0.3, mouthSmirk: 0.68 },
+  mischievous: { browUp: 0.56, browSmile: 0.42, eyeSmile: 0.3, eyeNarrow: 0.22, wink: 0.42, mouthSmirk: 0.62, mouthCat: 0.24 },
+  competitive: { browDown: 0.26, browAngry: 0.2, eyeNarrow: 0.32, eyeCalm: 0.12, mouthSmirk: 0.46, mouthSmile: 0.2 },
+  supportive: { browTrouble: 0.3, browSmile: 0.22, eyeCalm: 0.5, eyeSmile: 0.18, mouthSmile: 0.48 },
+  confused: { browUp: 0.36, browTrouble: 0.58, eyeWide: 0.32, mouthNarrow: 0.34, mouthOpen: 0.08 },
+  serious: { browSerious: 0.58, browDown: 0.22, eyeNarrow: 0.28, eyeCalm: 0.1, mouthNarrow: 0.32 },
+  neutral: { browUp: 0.08, eyeCalm: 0.16, mouthSmile: 0.06 },
+};
+
+/** Converts a mood's channel weights into morph-name weights, with the
+ *  word-level tint and the idle accents folded in. Conflicting shapes are
+ *  damped here rather than allowed to fight on the face. */
+export function faceTargets(name, tone = {}, pulses = {}) {
+  const base = FACE[name] || FACE.calm;
+  const v = { ...base };
+  const add = (key, value) => { v[key] = (v[key] || 0) + value; };
+
+  // The emotion in her own words tints the pose she chose.
+  if (tone.happy > 0) {
+    add('mouthSmile', tone.happy * 0.3);
+    add('eyeSmile', tone.happy * 0.14);
+    add('browUp', tone.happy * 0.12);
+  }
+  if (tone.sad > 0) {
+    add('eyeSad', tone.sad * 0.45);
+    add('browTrouble', tone.sad * 0.4);
+    add('lowLid', tone.sad * 0.2);
+  }
+  if (tone.surprised > 0) {
+    add('browUp', tone.surprised * 0.35);
+    add('eyeWide', tone.surprised * 0.35);
+    add('mouthOpen', tone.surprised * 0.18);
+  }
+  if (tone.angry > 0) {
+    add('browDown', tone.angry * 0.4);
+    add('eyeNarrow', tone.angry * 0.25);
+  }
+  if (tone.shy > 0) {
+    add('browShy', tone.shy * 0.4);
+    add('eyeCalm', tone.shy * 0.15);
+    add('lowLid', tone.shy * 0.14);
+  }
+
+  // Small idle life, never enough to change the mood.
+  add('browUp', (pulses.brow || 0) * 0.1);
+  add('mouthSmile', (pulses.smile || 0) * 0.08);
+
+  // A wide eye cannot also be a narrowed or smiling one.
+  if (v.eyeWide > 0.3) {
+    v.eyeNarrow = (v.eyeNarrow || 0) * 0.3;
+    v.eyeSmile = (v.eyeSmile || 0) * 0.55;
+  }
+  if (v.eyeSad > 0.3) v.eyeSmile = (v.eyeSmile || 0) * 0.35;
+  if (v.eyeNarrow > 0.3) v.eyeSmile = (v.eyeSmile || 0) * 0.6;
+  // A wide-open mouth cannot also be a broad smile, but a slightly parted one
+  // (a cheerful smile) should keep its corners.
+  if (v.mouthOpen > 0.25) v.mouthSmile = (v.mouthSmile || 0) * 0.7;
+  if (v.mouthWideOpen > 0.15) v.mouthSmile = (v.mouthSmile || 0) * 0.7;
+  if (v.mouthSmirk > 0.3) v.mouthSmile = (v.mouthSmile || 0) * 0.65;
+
+  // This model's 笑い shape closes the eyes into arcs above about a third, so
+  // it stays an accent; the mouth corners and the gaze carry the smile.
+  v.eyeSmile = Math.min(v.eyeSmile || 0, 0.14);
+
+  const out = {};
+  for (const key in CHANNEL_MORPHS) {
+    const value = v[key];
+    if (value) out[CHANNEL_MORPHS[key]] = clamp(value, 0, 1);
+  }
+  return out;
+}
+
+/* Picks what her face is doing. A mood asked for by the personality layer owns
+   the face for its whole hold; the slow idle rotation only runs when nothing
+   else has claimed it, and it never interrupts her while she is speaking. */
 export function advanceMood(av, d) {
   const tone = av.tone || (av.tone = { happy: 0, sad: 0, surprised: 0, angry: 0, shy: 0 });
-  // The colour of the words fades out over a few seconds; the mood stays.
   for (const key in tone) tone[key] = approach(tone[key], 0, 0.16, d);
 
-  // A mood she chose on purpose holds for a moment before the idle rotation
-  // is allowed to take the face back.
   av.moodHold = Math.max(0, (av.moodHold || 0) - d);
   av.moodWait = (av.moodWait ?? 3) - d;
-  if (av.moodWait <= 0 && av.moodHold <= 0) {
-    av.moodWait = 4.5 + Math.random() * 5.5;
-    let pool = ['calm', 'smile', 'smile', 'bright'];
+  if (av.moodHold <= 0 && !av.speaking && av.moodWait <= 0) {
+    av.moodWait = 7 + Math.random() * 7;
+    let pool = ['calm', 'calm', 'smile', 'thoughtful'];
     switch (av.state) {
-      case 'thinking': pool = ['thoughtful', 'thoughtful', 'calm']; break;
-      case 'listening': pool = ['curious', 'curious', 'smile']; break;
-      case 'speaking': pool = ['smile', 'calm', 'bright', 'curious']; break;
-      case 'greeting': pool = ['bright', 'smile']; break;
-      case 'excited': pool = ['bright', 'bright', 'surprise']; break;
-      case 'confused': pool = ['curious', 'thoughtful']; break;
-      case 'error': pool = ['calm']; break;
+      case 'thinking': pool = ['thinking', 'thoughtful', 'calm']; break;
+      case 'listening': pool = ['curious', 'curious', 'calm', 'smile']; break;
+      case 'greeting': pool = ['smile', 'happy']; break;
+      case 'excited': pool = ['excited', 'happy']; break;
+      case 'confused': pool = ['confused', 'curious']; break;
+      case 'error': pool = ['sad', 'calm']; break;
       default: break;
     }
     let next = pick(pool);
-    // A strong feeling in the words overrides the neutral rotation.
-    if (tone.surprised > 0.28) next = 'surprise';
-    else if (tone.shy > 0.2) next = 'shy';
-    else if (tone.happy > 0.32) next = Math.random() < 0.5 ? 'bright' : 'smile';
+    // A strong feeling in the words overrides the neutral rotation, but only
+    // with the mood those words actually carry.
+    if (tone.surprised > 0.28) next = 'surprised';
+    else if (tone.shy > 0.2) next = 'embarrassed';
+    else if (tone.sad > 0.18) next = 'sad';
+    else if (tone.angry > 0.14) next = 'annoyed';
+    else if (tone.happy > 0.32) next = 'happy';
     if (next === av.moodName) next = pick(pool.filter((m) => m !== av.moodName)) || next;
-    av.moodName = MOODS[next] ? next : 'calm';
+    av.moodName = FACE[next] ? next : 'calm';
   }
   const mood = MOODS[av.moodName] || MOODS.calm;
 
-  // Two small, irregular accents: a brow lift and a smile that arrive between
-  // moods so her face is never completely still.
+  // Two small, irregular accents so a resting face is never frozen.
   av.browWait = (av.browWait ?? 5) - d;
   if (av.browWait <= 0) {
-    av.browWait = 5.5 + Math.random() * 7;
+    av.browWait = 6 + Math.random() * 7;
     av.browPulse = 1;
   }
   av.browPulse = Math.max(0, (av.browPulse || 0) - d * 2.1);
   av.smileWait = (av.smileWait ?? 7) - d;
   if (av.smileWait <= 0) {
-    av.smileWait = 7 + Math.random() * 8;
+    av.smileWait = 8 + Math.random() * 8;
     av.smilePulse = 1;
   }
   av.smilePulse = Math.max(0, (av.smilePulse || 0) - d * 1.25);
 
-  const target = av.emotionTarget;
-  target.happy = clamp(mood.happy + tone.happy * 0.55 + av.smilePulse * 0.12, 0, 1);
-  target.relaxed = clamp(mood.relaxed + tone.shy * 0.35 + av.smilePulse * 0.08, 0, 1);
-  target.surprised = clamp(mood.surprised + tone.surprised * 0.45 + av.browPulse * 0.1, 0, 1);
-  target.sad = clamp(mood.sad + tone.sad * 0.5, 0, 1);
-  target.angry = clamp((mood.angry || 0) + tone.angry * 0.4, 0, 1);
+  av.faceTarget = faceTargets(av.moodName, tone, { brow: av.browPulse, smile: av.smilePulse });
 
   // Head and gaze hints travel with the mood, smoothed separately.
   const rate = Math.min(1, d * 1.1);
@@ -280,34 +410,29 @@ export function advanceMood(av, d) {
   av.moodNod = (av.moodNod || 0) + (mood.nod - (av.moodNod || 0)) * rate;
 }
 
-/* Mouth and blinking live in animator.js. This file keeps the expression
-   stack, which is what the controller feeds into. */
-export function applyExpressions(vrm, available, mouth, eyeBlink, emotion, moodName, names = {}, squint = 0) {
-  const manager = vrm?.expressionManager;
-  if (!manager) return;
-  const actual = (name) => names[name] || name;
-  // Real blinks and the mood's narrowed lids share the same shape, so the
-  // wider of the two wins: a blink still closes her eyes fully.
-  const lid = Math.max(eyeBlink || 0, squint || 0);
-  if (available.has('blink')) manager.setValue(actual('blink'), lid);
-  else if (available.has('blinkLeft') && available.has('blinkRight')) {
-    manager.setValue(actual('blinkLeft'), lid);
-    manager.setValue(actual('blinkRight'), lid);
-  }
+/* Writes the three face layers onto the merged mesh. Brows, eyes and mouth are
+   set independently; the visemes only ever add to the mouth, so speaking can
+   never reset a smile, a scowl or a pair of lowered brows. Real blinks and the
+   mood's narrowed lids share the blink shape, so the wider one wins. */
+export function applyFaceRig(mesh, face, mouth, eyeBlink, squint = 0) {
+  const dict = mesh?.morphTargetDictionary;
+  const influences = mesh?.morphTargetInfluences;
+  if (!dict || !influences) return;
 
-  const soft = (name, value) => {
-    if (available.has(name)) manager.setValue(actual(name), clamp(value, 0, 1));
+  const set = (name, value) => {
+    const index = dict[name];
+    if (index !== undefined) influences[index] = clamp(value, 0, 1);
   };
 
-  // This model's "Happy" shape closes her eyes into smiling arcs somewhere
-  // around 0.25, which hides the eye animation that does most of the acting.
-  // Keep it as a small accent and let Relaxed carry the smile: same warmth,
-  // eyes still doing their job.
-  soft('happy', Math.min(0.22, emotion.happy * 0.5));
-  soft('relaxed', (emotion.relaxed ?? 0) * 0.9);
-  soft('sad', emotion.sad * 0.46);
-  soft('angry', emotion.angry * 0.3);
-  soft('surprised', emotion.surprised * 0.5);
+  for (const name of MORPH_NAMES) set(name, face[name] || 0);
 
-  for (const key of VISEMES) soft(key, mouth[key]);
+  set('まばたき', Math.max(eyeBlink || 0, squint || 0));
+
+  // Lip-sync layer: open-mouth shapes only, and never below the expression's
+  // own mouth pose (a surprised open mouth stays open while she talks).
+  set('あ', Math.max(face['あ'] || 0, mouth.aa || 0));
+  set('い', Math.max(face['い'] || 0, mouth.ih || 0));
+  set('う', Math.max(face['う'] || 0, mouth.ou || 0));
+  set('え', Math.max(face['え'] || 0, mouth.ee || 0));
+  set('お', Math.max(face['お'] || 0, mouth.oh || 0));
 }
