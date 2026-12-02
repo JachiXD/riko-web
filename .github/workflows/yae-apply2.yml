@@ -1,0 +1,33 @@
+name: Apply Yae mood-context patch
+on:
+  push:
+    paths:
+      - '.github/workflows/yae-apply2.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.repository == 'JachiXD/riko-web'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, gzip, pathlib
+          blob = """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"""
+          pathlib.Path('/tmp/yae2.patch').write_bytes(gzip.decompress(base64.b64decode(blob)))
+          PY
+          git apply --whitespace=nowarn /tmp/yae2.patch
+          grep -q "backup plan now" persona.js
+          grep -q "chatting with" persona.js
+          grep -q "app.js?v=43" index.html
+          cp persona.js /tmp/persona.mjs && node --check /tmp/persona.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm --quiet .github/workflows/yae-apply2.yml
+          git add -A
+          git commit -m "Let jealousy and affection reach Yae's face even when her reply stays calm"
+          git push
