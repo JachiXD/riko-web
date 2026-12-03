@@ -308,7 +308,7 @@
     }
 
     /* Secondary control: one small glass circle, quiet until you need it. */
-    #kb {
+    #kb, #logbtn {
       width: 44px; height: 44px; padding: 0;
       display: inline-grid; place-items: center;
       font-size: 15px; line-height: 1;
@@ -317,7 +317,7 @@
       border: 1px solid var(--stroke);
       box-shadow: var(--shadow-sm);
     }
-    #kb:hover {
+    #kb:hover, #logbtn:hover {
       color: #fdf3dc; background: rgba(56, 32, 82, .82);
       border-color: var(--stroke-strong); transform: translateY(-1px);
     }
@@ -507,6 +507,48 @@
     }
     #memempty { margin: 0; font-size: 13px; color: var(--ink-faint); }
 
+    /* ── connection notice ─────────────────────────────────────────────── */
+    #conn {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      justify-content: center; max-width: min(560px, 92vw);
+      padding: 9px 10px 9px 14px; border-radius: 14px;
+      font-size: 12.5px; line-height: 1.45; color: #ffd9e6;
+      background: rgba(70, 22, 48, .82);
+      border: 1px solid rgba(255, 166, 213, .34);
+      box-shadow: var(--shadow-sm); pointer-events: auto;
+    }
+    #conn[hidden] { display: none; }
+    #conn button {
+      padding: 7px 14px; font-size: 12px; font-weight: 600; color: #2a1020;
+      background: linear-gradient(135deg, #ffc2df, #f3b8ff);
+      border-radius: 999px;
+    }
+
+    /* ── conversation history ──────────────────────────────────────────── */
+    #log {
+      position: fixed; inset: 0; z-index: 6; display: none; place-items: center;
+      padding: 18px; background: rgba(8, 4, 16, .68);
+    }
+    #log.open { display: grid; animation: fadeIn .22s var(--ease); }
+    #loglist {
+      display: flex; flex-direction: column; gap: 9px;
+      max-height: min(58vh, 460px); overflow-y: auto; overscroll-behavior: contain;
+      padding-right: 4px; scrollbar-width: thin;
+      scrollbar-color: rgba(183, 140, 255, .28) transparent;
+    }
+    .msg {
+      display: flex; flex-direction: column; gap: 3px;
+      padding: 9px 11px; border-radius: 12px;
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(240, 215, 160, .08);
+    }
+    .msg.you { border-color: rgba(183, 140, 255, .22); }
+    .msg .meta {
+      font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--gold); opacity: .7;
+    }
+    .msg .body { font-size: 13.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
+
     /* ── responsive ───────────────────────────────────────────────────── */
 
     /* Wide screens: the caption moves out of her centre line, to the left,
@@ -667,6 +709,7 @@
     <div id="bar">
       <button id="mic" type="button">🎙 Tap to talk</button>
       <button id="kb" type="button" title="Type instead" aria-label="Type instead">⌨</button>
+      <button id="logbtn" type="button" title="Conversation history" aria-label="Conversation history">🕘</button>
       <button id="unmute" type="button" hidden>🔊 Tap to hear her</button>
       <a id="newtab" href="./" target="_blank" rel="noopener noreferrer" hidden>↗ Open in a new tab</a>
     </div>
@@ -674,18 +717,34 @@
       <input id="typed" placeholder="Type to Yae…" autocomplete="off" aria-label="Message Yae">
       <button type="submit">Send</button>
     </form>
+    <div id="conn" hidden>
+      <span id="connmsg"></span>
+      <button id="connretry" type="button">Retry</button>
+    </div>
     <div id="status" role="status" aria-live="polite">Press the mic and say hi.</div>
   </div>
 
   <div id="boot">
     <div class="bootcard">
       <div class="bootmark" aria-hidden="true"></div>
-      <div class="boottitle">Waking Yae up…<small>her body, voice and brain load locally</small></div>
+      <div class="boottitle">Waking Yae up…<small>her body loads here; her voice and brain come from her server</small></div>
       <div id="bootmsg">Initializing Yae…</div>
       <div id="bootbar" hidden><i id="bootfill"></i></div>
       <div class="bootrow">
         <button id="bootretry" type="button" hidden>Try her voice again</button>
         <button id="bootskip" type="button" hidden>Start without waiting</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="log" aria-hidden="true">
+    <div class="card" role="dialog" aria-modal="true" aria-label="Conversation history">
+      <header>
+        <h2>Conversation</h2>
+        <button id="logclose" class="icon" type="button" title="Close" aria-label="Close">✕</button>
+      </header>
+      <div class="body">
+        <div id="loglist"></div>
       </div>
     </div>
   </div>
@@ -706,23 +765,26 @@
 
         <h3>Her brain</h3>
         <p class="hint" id="brainstate">Checking…</p>
-        <div id="brainbar" hidden><i id="brainfill"></i></div>
-        <div class="row">
-          <select id="modelselect" aria-label="Local model"></select>
-          <button id="loadmodel" class="btn" type="button">Load</button>
-        </div>
         <p class="hint">
-          Her language model downloads once into this browser and then runs on your own
-          device: no account, no API key, no per-message cost. It needs WebGPU. Without it,
-          she still answers with a small offline conversational engine.
+          Every reply comes from her online brain through her own server. Nothing is generated
+          on this device, and there is no offline fallback: if the service cannot be reached,
+          she says so and offers a retry.
         </p>
         <p class="hint" id="capstate"></p>
+
+        <h3>Conversation</h3>
+        <p class="hint" id="convcount">Checking what is saved…</p>
+        <div class="row">
+          <button id="convopen" class="btn ghost" type="button">View history</button>
+          <button id="convclear" class="btn danger" type="button">Clear conversation</button>
+        </div>
 
         <h3>What she remembers</h3>
         <ul id="memlist"></ul>
         <p id="memempty">Nothing yet. She learns things you tell her about yourself as you talk.</p>
         <div class="row">
           <button id="memadd" class="btn ghost" type="button">Add a memory</button>
+          <button id="memexport" class="btn ghost" type="button">Export backup</button>
           <button id="memclear" class="btn danger" type="button">Clear all</button>
         </div>
       </div>
@@ -730,6 +792,6 @@
   </div>
 
   <!-- versioned so a browser can never keep serving an older build of her voice -->
-  <script type="module" src="./app.js?v=51"></script>
+  <script type="module" src="./app.js?v=52"></script>
 </body>
 </html>

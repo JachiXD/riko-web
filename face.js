@@ -266,8 +266,8 @@ export const FACE = {
   curious: { browUp: 0.62, browTrouble: 0.16, eyeWide: 0.28, eyeCalm: 0.12, mouthSmile: 0.1 },
   thoughtful: { browTrouble: 0.38, browDown: 0.12, eyeNarrow: 0.2, eyeCalm: 0.16, mouthNarrow: 0.22 },
   thinking: { browTrouble: 0.45, browDown: 0.16, eyeNarrow: 0.34, eyeCalm: 0.12, mouthNarrow: 0.3 },
-  shy: { browTrouble: 0.55, browShy: 0.55, eyeCalm: 0.4, eyeSad: 0.16, mouthSmile: 0.18, mouthNarrow: 0.18 },
-  embarrassed: { browShy: 0.72, browTrouble: 0.55, eyeCalm: 0.34, eyeSad: 0.22, lowLid: 0.22, mouthSmile: 0.14, mouthNarrow: 0.24 },
+  shy: { browTrouble: 0.55, browShy: 0.55, eyeCalm: 0.28, eyeSad: 0.16, mouthSmile: 0.18, mouthNarrow: 0.18 },
+  embarrassed: { browShy: 0.72, browTrouble: 0.55, eyeCalm: 0.24, eyeSad: 0.22, lowLid: 0.14, mouthSmile: 0.14, mouthNarrow: 0.24 },
   surprise: { browUp: 0.9, eyeWide: 0.82, smallPupil: 0.22, mouthOpen: 0.55 },
   surprised: { browUp: 0.9, eyeWide: 0.82, smallPupil: 0.22, mouthOpen: 0.55 },
   smug: { browUp: 0.48, browAngry: 0.08, eyeNarrow: 0.46, eyeCalm: 0.16, mouthSmirk: 0.78 },
@@ -276,12 +276,16 @@ export const FACE = {
   jealous: { browDown: 0.46, browAngry: 0.32, eyeNarrow: 0.58, eyeAngry: 0.16, noHighlight: 0.6, smallPupil: 0.32, mouthSmile: 0.12, mouthNarrow: 0.3 },
   sad: { browTrouble: 0.72, browDown: 0.2, eyeSad: 0.7, lowLid: 0.38, eyeCalm: 0.1, mouthNarrow: 0.42 },
   disappointed: { browTrouble: 0.52, browDown: 0.22, eyeSad: 0.45, eyeNarrow: 0.26, lowLid: 0.2, mouthNarrow: 0.38 },
-  affectionate: { browUp: 0.22, browSmile: 0.42, eyeCalm: 0.75, eyeSmile: 0.16, lowLid: 0.36, mouthSmile: 0.75 },
+  // Affectionate is warm eye contact, not a closed-eye smile: なごみ past about
+  // half shuts this rig's eyes completely, and the lower-lid shape then pushes
+  // the lid through the cheek. A little なごみ softens the gaze; the brows,
+  // mouth corners and the held gaze carry the feeling instead.
+  affectionate: { browUp: 0.24, browSmile: 0.46, eyeCalm: 0.16, eyeSmile: 0.12, lowLid: 0.06, mouthSmile: 0.8 },
   playful: { browUp: 0.42, browSmile: 0.36, eyeSmile: 0.14, eyeNarrow: 0.1, wink: 0.38, mouthSmirk: 0.55, mouthSmile: 0.22 },
   teasing: { browUp: 0.52, browSmile: 0.3, eyeNarrow: 0.24, eyeSmile: 0.3, mouthSmirk: 0.68 },
   mischievous: { browUp: 0.56, browSmile: 0.42, eyeSmile: 0.3, eyeNarrow: 0.22, wink: 0.42, mouthSmirk: 0.62, mouthCat: 0.24 },
   competitive: { browDown: 0.26, browAngry: 0.2, eyeNarrow: 0.32, eyeCalm: 0.12, mouthSmirk: 0.46, mouthSmile: 0.2 },
-  supportive: { browTrouble: 0.3, browSmile: 0.22, eyeCalm: 0.5, eyeSmile: 0.18, mouthSmile: 0.48 },
+  supportive: { browTrouble: 0.3, browSmile: 0.22, eyeCalm: 0.32, eyeSmile: 0.16, mouthSmile: 0.48 },
   confused: { browUp: 0.36, browTrouble: 0.58, eyeWide: 0.32, mouthNarrow: 0.34, mouthOpen: 0.08 },
   serious: { browSerious: 0.58, browDown: 0.22, eyeNarrow: 0.28, eyeCalm: 0.1, mouthNarrow: 0.32 },
   neutral: { browUp: 0.08, eyeCalm: 0.16, mouthSmile: 0.06 },
@@ -341,6 +345,21 @@ export function faceTargets(name, tone = {}, pulses = {}) {
   // This model's 笑い shape closes the eyes into arcs above about a third, so
   // it stays an accent; the mouth corners and the gaze carry the smile.
   v.eyeSmile = Math.min(v.eyeSmile || 0, 0.14);
+
+  // Eyelid budget. なごみ (eyeCalm), 笑い (eyeSmile) and 下眼上 (lowLid) all pull
+  // the lids down, and they stack: on this rig なごみ near half already shuts
+  // the eyes, at which point 下眼上 drives the lower lid into the cheek. Bound
+  // the combined closure so every expression keeps a visible, open eye shape.
+  // Blinks are a separate layer and are deliberately not counted here.
+  v.eyeCalm = Math.min(v.eyeCalm || 0, 0.4);
+  const LID_BUDGET = 0.5;
+  const closure = (v.eyeCalm || 0) * 0.9 + (v.eyeSmile || 0) * 0.9 + (v.lowLid || 0) * 0.55;
+  if (closure > LID_BUDGET) {
+    const k = LID_BUDGET / closure;
+    v.eyeCalm = (v.eyeCalm || 0) * k;
+    v.eyeSmile = (v.eyeSmile || 0) * k;
+    v.lowLid = (v.lowLid || 0) * k;
+  }
 
   const out = {};
   for (const key in CHANNEL_MORPHS) {
@@ -426,7 +445,14 @@ export function applyFaceRig(mesh, face, mouth, eyeBlink, squint = 0) {
 
   for (const name of MORPH_NAMES) set(name, face[name] || 0);
 
-  set('まばたき', Math.max(eyeBlink || 0, squint || 0));
+  // The mood's partial squint is an accent, and it shares the blink morph with
+  // the lids the expression already draws down (なごみ, 笑い, 下眼上). Give it
+  // only the room that is left, so a warm expression keeps a visible eye while
+  // a real blink still closes completely.
+  const lidLoad =
+    (face['なごみ'] || 0) + (face['笑い'] || 0) + (face['下眼上'] || 0);
+  const lidRoom = clamp(1 - lidLoad, 0.25, 1);
+  set('まばたき', Math.max(eyeBlink || 0, (squint || 0) * lidRoom));
 
   // Lip-sync layer: open-mouth shapes only, and never below the expression's
   // own mouth pose (a surprised open mouth stays open while she talks).

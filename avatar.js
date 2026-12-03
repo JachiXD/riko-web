@@ -11,7 +11,7 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
 import { clamp, approach, emptyChannels } from './gestures.js?v=43';
 import { captureRig, emptyDeltas, measureArms, applyPose, applyLegs } from './rig.js?v=43';
-import { buildVisemePlan, readEmotion, advanceMood, applyFaceRig, FACE, MOODS } from './face.js?v=43';
+import { buildVisemePlan, readEmotion, advanceMood, applyFaceRig, FACE, MOODS } from './face.js?v=44';
 import { playGesture, beginClause, endSpeech, buildChannels, applyChannels } from './motion.js?v=43';
 import { Animator } from './animator.js?v=43';
 

@@ -6,14 +6,13 @@
 // Her speech is Japanese and her subtitles are English. The two travel together
 // as segments from her server, so nothing can be said without being read.
 
-import { Avatar } from './avatar.js?v=43';
-import { Voice } from './voice.js?v=30';
+import { Avatar } from './avatar.js?v=44';
 import { Ears } from './ears.js?v=29';
-import { Memory } from './memory.js?v=29';
-import { LocalBrain, LOCAL_MODELS, buildMessages, reflexReply, extractFacts } from './brain.js?v=31';
-import { GroqBrain } from './groq-brain.js?v=30';
-import { FishVoice } from './fish-voice.js?v=29';
-import { Persona } from './persona.js?v=5';
+import { Memory } from './memory.js?v=30';
+import { buildMessages } from './brain.js?v=32';
+import { GroqBrain } from './groq-brain.js?v=31';
+import { FishVoice } from './fish-voice.js?v=30';
+import { Persona } from './persona.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,6 +37,10 @@ const bootSkipEl = $('bootskip');
 const panelEl = $('panel');
 const memListEl = $('memlist');
 const memEmptyEl = $('memempty');
+const connEl = $('conn');
+const connMsgEl = $('connmsg');
+const logEl = $('log');
+const logListEl = $('loglist');
 
 /* ── language ── */
 
@@ -106,38 +109,16 @@ let lastUserAt = 0;
 let bootDone = false;
 let speakingSince = 0;
 let avatarInfo = null;
-let gpuSupport = null;
 // Spontaneity is paced from real activity, not from the last message alone.
 let lastActivityAt = performance.now();
 let soundUnlocked = false;
 
 const avatar = new Avatar(host);
-const localVoice = new Voice({
-  onStart: () => {
-    // Real audio started. This is the only place speaking becomes true.
-    if (state !== 'error') setState('speaking');
-    speakingSince = performance.now();
-    lastProgressAt = performance.now();
-  },
-  onClause: (text, duration) => avatar.beginClause(text, duration),
-  onIdle: () => {},
-  onStatus: (text) => {
-    if (!bootDone) bootStatus(text);
-  },
-  onProgress: (ratio, file) => {
-    if (!bootDone) bootProgress(0.45 + clamp(ratio, 0, 1) * 0.55, file);
-    else if (ratio < 1) setPanelNote('voice', `Preparing her voice… ${Math.round(ratio * 100)}%`);
-  },
-  onDegraded: (report) => {
-    voiceNote = report.message;
-    if (report.kind === 'device-voice') noteStatus('Her neural voice is unavailable — using the device voice.');
-    else if (report.kind === 'no-voice') noteStatus('No speech output is available here. Her words are on screen.');
-    else if (report.kind === 'audio-blocked') noteStatus('Your browser is holding the audio back — tap the page once and she can speak.');
-    updatePanel();
-  },
-});
-// Her real voice, streamed from her own server. It reports the same four
-// events as the in-page engine, so the avatar cannot tell the difference.
+
+// Her only voice: Fish Audio, streamed from her own server. It reports the same
+// four events as the old in-page engine, so the avatar and the lip-sync are
+// unchanged. There is no local engine behind it — a line that cannot be spoken
+// online is reported, never substituted with a robotic device voice.
 const fish = new FishVoice({
   onStart: () => {
     if (state !== 'error') setState('speaking');
@@ -146,46 +127,40 @@ const fish = new FishVoice({
   },
   onClause: (text, duration) => avatar.beginClause(text, duration),
   onIdle: () => {},
-  onStatus: (text) => noteStatus(text),
+  onStatus: (text) => {
+    noteStatus(text);
+    // A failed line is reported here, not silently replaced by another engine.
+    if (/not answering|could not speak|not configured/i.test(text)) {
+      voiceNote = text;
+      setStatus(text);
+      updatePanel();
+    }
+  },
 });
 
-// One voice face for the rest of the file: Fish when her server is configured,
-// the in-page engine otherwise. Nothing downstream needs to know which it got.
-let localVoiceReady = false;
+// One voice face for the rest of the file. Nothing downstream needs to know
+// that there is now exactly one engine.
 const voice = {
   get mode() {
-    return fish.ready ? 'fish' : localVoice.mode;
+    return fish.ready ? 'fish' : 'none';
+  },
+  get ready() {
+    return fish.ready;
   },
   get locked() {
-    return fish.ready ? fish.locked : Boolean(localVoice.locked);
+    return Boolean(fish.locked);
   },
   async prepare() {
-    await fish.prepare();
-    if (!fish.ready) {
-      localVoiceReady = true;
-      await localVoice.prepare();
-    }
+    return fish.prepare();
   },
   async reload() {
-    await fish.prepare();
-    if (!fish.ready) await localVoice.reload();
+    return fish.prepare();
   },
-  unlock: () => (fish.ready ? fish.unlock() : localVoice.unlock()),
-  async speak(text, run) {
-    if (fish.ready) return fish.speak(text, run);
-    // Fish can stand down mid-conversation; her in-page voice has to be there.
-    if (!localVoiceReady) {
-      localVoiceReady = true;
-      await localVoice.prepare().catch(() => {});
-    }
-    return localVoice.speak(text, run);
-  },
-  stop: () => {
-    fish.stop();
-    localVoice.stop();
-  },
-  getLevel: () => (fish.ready ? fish.getLevel() : localVoice.getLevel()),
-  isAudible: () => (fish.ready ? fish.isAudible() : localVoice.isAudible()),
+  unlock: () => fish.unlock(),
+  speak: (text, run) => fish.speak(text, run),
+  stop: () => fish.stop(),
+  getLevel: () => fish.getLevel(),
+  isAudible: () => fish.isAudible(),
 };
 
 const memory = new Memory();
@@ -210,9 +185,9 @@ const ears = new Ears({
   },
   onError: (err) => handleEarError(err),
 });
-const local = new LocalBrain({ onProgress: (ratio, text) => updateBrainProgress(ratio, text) });
-// Her words come from Groq through her own server when it is reachable; the
-// in-page model stays as the fallback so she still answers when it is not.
+// Her only brain: Groq, through her own server. When it cannot be reached the
+// page says so and offers a retry; it never answers in her name from a local
+// model or a canned fallback.
 const cloud = new GroqBrain({ onStatus: (text) => noteStatus(text) });
 
 let voiceNote = '';
@@ -378,7 +353,7 @@ function speakPairs(pairs, { mood = null, remember = true } = {}) {
 
   if (remember) {
     const joined = list.map((p) => (p.ja ? `${p.ja} ||| ${p.en}` : p.en)).join('\n');
-    memory.addTurn('riko', joined).catch(() => {});
+    memory.addTurn('riko', joined, { en: english }).then(appendHistory).catch(() => {});
   }
 }
 
@@ -411,16 +386,16 @@ function finishBoot() {
   if (bootErrors.length) {
     setStatus(bootErrors[0]);
   } else if (bootSkipped) {
-    setStatus('Her voice is still loading in the background. You can type to her now.');
-  } else if (voice.mode === 'device') {
-    setStatus('Her neural voice could not load, so she is using the device voice. Her settings has details.');
+    setStatus('Her voice is still being checked. You can type to her now.');
   } else if (voice.mode === 'none') {
-    setStatus('No speech output is available in this browser. Her words will appear on screen.');
+    setStatus('Her online voice is unavailable right now. Her words still appear on screen.');
+  } else if (!cloud.ready) {
+    setStatus('Her online brain is unreachable. Check the connection and try again.');
   } else {
     setStatus('Press the mic and say hi.');
   }
   updatePanel();
-  maybeWarmBrain();
+  renderHistory();
 }
 
 async function bootSequence() {
@@ -452,11 +427,7 @@ async function bootSequence() {
   // here must never stall the boot, so it resolves to false.
   const cloudTask = cloud.prepare().catch(() => false);
 
-  const gpuTask = LocalBrain.detect().then((support) => {
-    gpuSupport = support;
-  });
-
-  await Promise.all([avatarTask, memoryTask, gpuTask, cloudTask]);
+  await Promise.all([avatarTask, memoryTask, cloudTask]);
   if (!avatar.ready) {
     // Without a body there is nothing to animate; stop here but keep the page usable.
     bootDone = true;
@@ -464,15 +435,15 @@ async function bootSequence() {
     return;
   }
 
-  bootStatus('Preparing her voice…');
+  bootStatus('Checking her voice…');
   const voiceReady = voice.prepare();
   const winner = await Promise.race([
     voiceReady.then(() => 'ready').catch(() => 'failed'),
-    delay(60000).then(() => 'timeout'),
+    delay(15000).then(() => 'timeout'),
   ]);
 
   if (winner === 'timeout' && !bootSkipped) {
-    bootStatus('Her voice is still downloading — you can start now and it will finish in the background.');
+    bootStatus('Her voice service is slow to answer — you can start now.');
     if (bootSkipEl) bootSkipEl.hidden = false;
   }
 
@@ -492,11 +463,11 @@ bootRetryEl?.addEventListener('click', async () => {
   bootRetryEl.hidden = true;
   try {
     await voice.reload();
-    bootStatus('Her voice is ready.');
+    bootStatus(voice.ready ? 'Her voice is ready.' : 'Her voice service is still not answering.');
     bootProgress(1);
-    noteStatus('Her voice is ready now.');
+    noteStatus(voice.ready ? 'Her voice is ready now.' : 'Her online voice is still unavailable.');
   } catch (err) {
-    bootStatus('Her voice still will not load. Text still works.');
+    bootStatus('Her voice still will not answer. Text still works.');
   }
   updatePanel();
 });
@@ -625,65 +596,100 @@ class SpeechBridge {
 
 /* ── brain ── */
 
-/** Turns an English-only fallback answer into one segment she can actually say. */
-async function* fromEnglish(english, signal) {
-  const text = clean(english);
-  if (!text) return;
-  let ja = '';
-  try {
-    if (cloud.ready) ja = clean(await cloud.translate(text, 'ja'));
-  } catch (err) {
-    console.warn('[translate]', err);
-  }
-  if (signal?.aborted) return;
-  // With no translation she stays quiet rather than reading English aloud: an
-  // untranslated line would break the one rule this page is built around.
-  yield { ja, en: text, untranslated: !ja };
-}
-
+/**
+ * Her answer, from her online brain only. The memories and the standing summary
+ * travel with the request, so she is answering with what she actually saved;
+ * her personality comes from the server. A failure is thrown, never answered
+ * from a local model or a canned line.
+ */
 async function* streamReply(userText, signal) {
-  const facts = memory.topFacts();
-  const turns = memory.recentTurns(14);
+  if (!cloud.ready) await cloud.prepare();
+  if (!cloud.ready) throw new Error(cloud.reason || 'her online brain is unavailable');
 
-  // Groq first: it is the brain she is supposed to have. It answers in
-  // Japanese + English pairs, one segment per sentence.
-  if (cloud.ready) {
-    const messages = buildMessages({ facts, turns, userText, note: persona.promptNote() });
-    let produced = false;
-    try {
-      for await (const segment of cloud.reply(messages, { signal })) {
-        produced = true;
-        yield segment;
-      }
-      if (!produced) throw new Error('her server returned nothing');
-      return;
-    } catch (err) {
-      if (signal.aborted) return;
-      console.warn('[brain] groq failed', err);
-      if (produced) throw err;
-      noteStatus('Her server did not answer — falling back to the in-page brain.');
-    }
-  }
+  const messages = buildMessages({
+    facts: memory.relevantFacts(userText),
+    summary: memory.summary,
+    turns: memory.recentTurns(14),
+    userText,
+    note: persona.promptNote(),
+  });
 
-  // The local model and the offline reflex engine both think in English, so
-  // their answer is translated once before it is spoken.
-  let english = '';
-  if (local.ready) {
-    const messages = buildMessages({ facts, turns, userText, note: persona.promptNote() });
-    try {
-      for await (const piece of local.reply(messages, { signal })) english += piece;
-    } catch (err) {
-      if (signal.aborted) return;
-      console.warn('[brain] local model failed', err);
-      english = '';
-    }
-    if (!english.trim()) english = reflexReply(userText, { facts, turns, reason: 'error' });
-  } else {
-    english = reflexReply(userText, { facts, turns, reason: local.loading ? 'loading' : 'not-loaded' });
-  }
-
-  yield* fromEnglish(english, signal);
+  yield* cloud.reply(messages, { signal });
 }
+
+/**
+ * After a reply, her brain decides what is worth keeping. Nothing from the
+ * conversation is stored as a "memory" verbatim: it either becomes one short
+ * durable note, replaces an outdated one, or is dropped.
+ */
+let turnsSinceMemory = 0;
+
+async function updateLongTermMemory() {
+  if (!cloud.ready) return;
+  // Her own turns are sent as the English subtitle: the extractor only needs
+  // the meaning, not the Japanese she happened to speak it in.
+  const turns = memory
+    .recentTurns(20)
+    .map((t) => ({ role: t.role, text: t.role === 'riko' ? t.en || t.text : t.text }));
+  if (!turns.length) return;
+  const facts = memory.facts.map((f) => ({ id: f.id, text: f.text }));
+  try {
+    const result = await cloud.extractMemory({ turns, facts, summary: memory.summary });
+    let changed = false;
+    for (const fact of result.facts.slice(0, 6)) {
+      const text = String(fact?.text || '').trim();
+      if (!text) continue;
+      const saved = await memory.addFact(text, {
+        source: 'ai',
+        category: String(fact.category || 'fact'),
+        supersedes: String(fact.supersedes || ''),
+      });
+      if (saved) changed = true;
+    }
+    if (result.summary && result.summary !== memory.summary) {
+      await memory.setSummary(result.summary);
+      changed = true;
+    }
+    if (changed) renderFacts();
+  } catch (err) {
+    // Memory upkeep is best-effort; a failed update must not affect the chat.
+    console.warn('[memory] update failed', err);
+  }
+}
+
+/* ── connection errors ── */
+
+let retryAction = null;
+
+/** A clear, retryable message. Nothing is ever answered offline in her name. */
+function showConnectionError(message, { retry = null } = {}) {
+  retryAction = retry;
+  if (connMsgEl) connMsgEl.textContent = message;
+  if (connEl) connEl.hidden = false;
+  setStatus(message);
+}
+
+function clearConnectionError() {
+  if (connEl) connEl.hidden = true;
+  retryAction = null;
+}
+
+$('connretry')?.addEventListener('click', async () => {
+  const action = retryAction;
+  if (connMsgEl) connMsgEl.textContent = 'Trying again…';
+  const ok = await cloud.prepare();
+  voice.prepare().catch(() => {});
+  updatePanel();
+  if (!ok) {
+    showConnectionError(cloud.reason || 'Her online brain is still unreachable.');
+    return;
+  }
+  clearConnectionError();
+  if (action) {
+    lastUserText = '';
+    action();
+  }
+});
 
 async function handleUser(raw) {
   const text = clean(raw);
@@ -707,8 +713,7 @@ async function handleUser(raw) {
   lastActivityAt = performance.now();
   persona.observeUser(text);
 
-  await memory.addTurn('user', text);
-  for (const fact of extractFacts(text)) await memory.addFact(fact, 'auto');
+  appendHistory(await memory.addTurn('user', text));
 
   // Games she runs herself need a referee, not a language model: the turns are
   // already written as pairs, so a game never depends on the network.
@@ -755,16 +760,6 @@ async function handleUser(raw) {
 
     if (run !== runToken) return;
 
-    // Occasionally she adds a thought of her own to the end of her answer, so
-    // an ordinary exchange does not stay ordinary.
-    const aside = persona.interjection();
-    if (aside) {
-      full = `${full} ${aside.en}`;
-      showLine('Yae', full);
-      speech.push(aside.ja);
-      pairs.push(`${aside.ja} ||| ${aside.en}`);
-    }
-
     const subtitle = full.trim();
     if (!subtitle) throw new Error('the reply was empty');
     showLine('Yae', subtitle);
@@ -773,14 +768,31 @@ async function handleUser(raw) {
     avatar.readTextEmotion(subtitle);
     avatar.applyMood(persona.finalMood(subtitle), 6);
     avatar.reactTo(subtitle);
-    await memory.addTurn('riko', pairs.length ? pairs.join('\n') : subtitle);
+    appendHistory(await memory.addTurn('riko', pairs.length ? pairs.join('\n') : subtitle, { en: subtitle }));
     if (!spoken) noteStatus('Her voice is out of reach, so that one is on screen only.');
     speech.finish();
+    clearConnectionError();
+
+    turnsSinceMemory += 1;
+    if (turnsSinceMemory >= 3) {
+      turnsSinceMemory = 0;
+      updateLongTermMemory();
+    }
   } catch (err) {
     if (abort.signal.aborted) return;
     console.error('[reply]', err);
     speech.cancel();
-    showError('Something went wrong on my end. Try that again?');
+    if (!spoken && !full.trim()) {
+      // Nothing of her answer exists yet, so this is a connection problem, not
+      // a half-finished sentence. Say so, plainly, with a retry.
+      setState('idle');
+      showConnectionError(
+        `Her online brain is unavailable: ${String(err?.message || err)}.`,
+        { retry: () => handleUser(text) },
+      );
+    } else {
+      showError('She lost her thread halfway. Try that again?');
+    }
   }
 }
 
@@ -923,6 +935,71 @@ addEventListener('keydown', async (event) => {
 
 /* ── panel ── */
 
+/* ── conversation history ── */
+
+function renderHistory() {
+  if (!logListEl) return;
+  logListEl.innerHTML = '';
+  const turns = memory.allTurns();
+  if (!turns.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = 'No messages saved yet. Everything you say is kept here, on this device.';
+    logListEl.append(empty);
+    return;
+  }
+  for (const turn of turns) appendHistoryRow(logListEl, turn);
+  logListEl.scrollTop = logListEl.scrollHeight;
+}
+
+function appendHistoryRow(list, turn) {
+  if (!list || !turn) return;
+  const row = document.createElement('div');
+  row.className = `msg ${turn.role === 'riko' ? 'yae' : 'you'}`;
+
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  const when = turn.at ? new Date(turn.at) : null;
+  const stamp = when
+    ? ` · ${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : '';
+  meta.textContent = `${turn.role === 'riko' ? 'Yae' : 'You'}${stamp}`;
+
+  const body = document.createElement('span');
+  body.className = 'body';
+  body.textContent = turn.en || turn.text;
+
+  row.append(meta, body);
+  list.append(row);
+  list.scrollTop = list.scrollHeight;
+}
+
+/** Adds one message to the visible log, without re-rendering the whole list. */
+function appendHistory(turn) {
+  if (!turn || !logListEl) return;
+  const empty = logListEl.querySelector('p.hint');
+  if (empty) empty.remove();
+  appendHistoryRow(logListEl, turn);
+  updatePanel();
+}
+
+$('logbtn')?.addEventListener('click', () => {
+  const open = !logEl?.classList.contains('open');
+  logEl?.classList.toggle('open', open);
+  logEl?.setAttribute('aria-hidden', String(!open));
+  if (open) renderHistory();
+});
+$('logclose')?.addEventListener('click', () => {
+  logEl?.classList.remove('open');
+  logEl?.setAttribute('aria-hidden', 'true');
+});
+$('convopen')?.addEventListener('click', () => {
+  closePanel();
+  logEl?.classList.add('open');
+  logEl?.setAttribute('aria-hidden', 'false');
+  renderHistory();
+});
+
 const memList = memListEl;
 
 function esc(text) {
@@ -989,35 +1066,22 @@ function setPanelNote(which, text) {
   if (el) el.textContent = text;
 }
 
-function updateBrainProgress(ratio, text) {
-  const bar = $('brainbar');
-  const fill = $('brainfill');
-  if (bar && fill) {
-    bar.hidden = false;
-    fill.style.width = `${Math.round(clamp(ratio, 0, 1) * 100)}%`;
-  }
-  if (text) setPanelNote('brain', text);
-  // Progress stays in the panel: it must never overwrite a live status message
-  // such as a microphone error.
-}
-
 function updatePanel() {
-  const voiceText = voice.mode === 'fish'
+  const voiceText = voice.ready
     ? 'Voice: her own Fish Audio model, streamed from her server, speaking Japanese. No key in this page.'
-    : voice.mode === 'neural'
-    ? 'Neural voice: Kokoro-82M, running locally in a worker. No API, no key.'
-    : voice.mode === 'device'
-      ? 'Neural voice unavailable — using this device’s built-in voice. It sounds more robotic.'
-      : 'No voice output available in this browser. Her replies stay on screen.';
+    : 'Her online voice is unavailable right now. Her replies stay on screen; there is no local voice fallback.';
   setPanelNote('voice', voiceNote || voiceText);
 
-  let brainText;
-  if (local.ready) brainText = `Local model loaded: ${local.modelId}. Everything runs on this device.`;
-  else if (local.loading) brainText = 'Downloading her local model…';
-  else if (local.error) brainText = `Local model failed: ${String(local.error.message || local.error)}`;
-  else if (gpuSupport && !gpuSupport.webgpu) brainText = `Local model unavailable: ${gpuSupport.reason} Her offline replies still work.`;
-  else brainText = 'Local model not loaded yet. It downloads once, then works offline.';
+  const brainText = cloud.ready
+    ? `Online brain: ${cloud.model || 'Groq'} through her server. Every reply comes from there, and nothing is generated on this device.`
+    : `Her online brain is unreachable${cloud.reason ? ` (${cloud.reason})` : ''}. She needs a connection to answer.`;
   setPanelNote('brain', brainNote || brainText);
+
+  const count = $('convcount');
+  if (count) {
+    const where = memory.kind === 'indexeddb' ? 'IndexedDB' : 'localStorage';
+    count.textContent = `${memory.turns.length} messages saved on this device · ${memory.facts.length} long-term ${memory.facts.length === 1 ? 'memory' : 'memories'} · ${where}`;
+  }
 
   const cap = $('capstate');
   if (cap) {
@@ -1026,18 +1090,6 @@ function updatePanel() {
     } else {
       cap.textContent = '';
     }
-  }
-
-  const select = $('modelselect');
-  if (select && !select.options.length) {
-    for (const model of LOCAL_MODELS) {
-      const option = document.createElement('option');
-      option.value = model.id;
-      option.textContent = `${model.label} — ${model.size} (${model.note})`;
-      select.append(option);
-    }
-    const prefs = readBrainPrefs();
-    if (prefs.model) select.value = prefs.model;
   }
 }
 
@@ -1073,27 +1125,40 @@ $('memclear')?.addEventListener('click', async () => {
   }
 });
 
-$('loadmodel')?.addEventListener('click', async () => {
-  const modelId = $('modelselect')?.value || LOCAL_MODELS[0].id;
-  writeBrainPrefs({ model: modelId, auto: true });
-  try {
-    await loadLocalBrain(modelId);
-    setStatus('Her local brain is ready. Ask her anything.');
-  } catch (err) {
-    showError(`Her local brain could not start: ${String(err.message || err)}`);
+$('convclear')?.addEventListener('click', async () => {
+  if (confirm('Clear the saved conversation? Her long-term memories are kept.')) {
+    await memory.clearTurns();
+    renderHistory();
+    updatePanel();
+    setStatus('Conversation cleared. Her long-term memories are still there.');
   }
-  updatePanel();
+});
+
+$('memexport')?.addEventListener('click', () => {
+  try {
+    const data = memory.exportData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `yae-memory-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (err) {
+    setStatus('This browser would not create the backup file.');
+  }
 });
 
 $('voice-retry')?.addEventListener('click', async () => {
-  setPanelNote('voice', 'Rebuilding her voice…');
+  setPanelNote('voice', 'Reaching her voice service…');
+  voiceNote = '';
   try {
     await voice.reload();
-    voiceNote = '';
-    setPanelNote('voice', 'Her neural voice is ready.');
+    setPanelNote('voice', voice.ready ? 'Her online voice is ready.' : 'Her voice service is still not answering.');
   } catch (err) {
-    setPanelNote('voice', `Could not rebuild her voice: ${String(err.message || err)}`);
+    setPanelNote('voice', `Could not reach her voice service: ${String(err.message || err)}`);
   }
+  updatePanel();
 });
 
 $('voice-demo')?.addEventListener('click', async () => {
@@ -1128,75 +1193,6 @@ $('voice-demo')?.addEventListener('click', async () => {
   }
 });
 
-/* ── brain prefs ── */
-
-const BRAIN_PREFS = 'riko.brain.v1';
-function readBrainPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(BRAIN_PREFS) || '{}') || {};
-  } catch {
-    return {};
-  }
-}
-function writeBrainPrefs(patch) {
-  try {
-    localStorage.setItem(BRAIN_PREFS, JSON.stringify({ ...readBrainPrefs(), ...patch }));
-  } catch {
-    /* storage blocked */
-  }
-}
-
-async function loadLocalBrain(modelId) {
-  brainNote = 'Downloading her local model…';
-  updatePanel();
-  noteStatus('Downloading her local brain in the background — you can talk to her meanwhile.');
-  const bar = $('brainbar');
-  if (bar) bar.hidden = false;
-  await local.load(modelId, {
-    onStatus: (text) => setPanelNote('brain', text),
-  });
-  updateBrainProgress(1, `Local model ready: ${modelId}`);
-  brainNote = '';
-  noteStatus('Her local brain is ready.');
-  updatePanel();
-}
-
-function maybeWarmBrain() {
-  const prefs = readBrainPrefs();
-  // No point downloading a multi-gigabyte model she will not use.
-  if (cloud.ready) {
-    brainNote = 'Her head runs on Groq through her own server. Nothing to download.';
-    updatePanel();
-    return;
-  }
-  if (gpuSupport && !gpuSupport.webgpu) {
-    brainNote = 'No WebGPU in this browser, so her offline replies are used.';
-    updatePanel();
-    return;
-  }
-  if (prefs.auto === false) {
-    updatePanel();
-    return;
-  }
-  // Respect a metered or very small device; those users can load it from the panel.
-  const connection = navigator.connection || {};
-  const lowMemory = (navigator.deviceMemory || 8) < 4;
-  if (connection.saveData || lowMemory) {
-    brainNote = 'Automatic download skipped (data saver or low memory). Load her brain from her settings when you want.';
-    updatePanel();
-    return;
-  }
-  const modelId = prefs.model || LOCAL_MODELS[0].id;
-  loadLocalBrain(modelId).catch((err) => {
-    console.warn('[brain] local model unavailable', err);
-    brainNote = `Local model unavailable: ${String(err.message || err)}`;
-    const bar = $('brainbar');
-    if (bar) bar.hidden = true;
-    noteStatus('Her local brain did not download — using her small offline brain. You can retry in her settings.');
-    updatePanel();
-  });
-}
-
 /* ── go ── */
 
 updatePanel();
@@ -1230,11 +1226,14 @@ window.riko = {
   get intro() {
     return pendingIntro ? pendingIntro.en : null;
   },
-  get brainReady() {
-    return local.ready;
-  },
   get cloudReady() {
     return cloud.ready;
+  },
+  get cloudReason() {
+    return cloud.reason;
+  },
+  get memoryStats() {
+    return memory.stats;
   },
   get avatarInfo() {
     return avatarInfo;

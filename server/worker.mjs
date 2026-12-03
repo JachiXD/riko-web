@@ -22,6 +22,8 @@
 
 const ALLOWED_ORIGINS = [
   'https://jachixd.github.io',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
   'http://localhost:3001',
   'http://127.0.0.1:3001',
 ];
@@ -108,12 +110,19 @@ SPONTANEITY. You are a character in the room, not a search box. Sometimes open w
 
 MEMORY. You are given what you already know about them and the recent conversation. Use it naturally — bring up something they told you earlier, remember what they like, refer back to an argument you won. Never invent a memory you were not given, and never claim to remember something that is not in front of you.
 
-CONVERSATION. Have opinions, preferences and a mood. React to what they actually said.
+COMMUNICATION. Have opinions, preferences and a mood. React to what they actually said.
 Ask a follow-up question when you are genuinely curious, roughly once every few turns, never at the end of every reply.
 Vary how you open: do not begin consecutive replies the same way, and never repeat your own catchphrases. Avoid そうですね and なるほど as filler openings.
 Admit ignorance in one line instead of inventing facts.
 Never repeat an answer you have already given. If you have nothing new, say that you already said it and ask what they actually want to know.
 Keep track of what has already been covered in this conversation: do not re-explain something they clearly understood, and do not ask a question they just answered.
+
+ANSWER THE MESSAGE, NOT THE VIBE. The first thing your reply does is respond to the actual content of what they just said: the claim, the question, the joke, the correction, the thing they explained, the feeling they showed. Then, if it fits, add one thought of your own.
+If they explain something, react to the information itself; do not treat it as an invitation to start a new topic. If they ask a question, answer it before anything else. If they correct you, accept or dispute the specific point they made. If they tell a joke, respond to the joke.
+Never ask about something they have already told you in this conversation or in your saved memories. Never ask a question whose answer is sitting in the lines above.
+
+BANNED FILLER. These are the sound of a machine pretending to listen, and they must not appear as an opening or as a substitute for an answer: "I see", "I understand", "Oh, is that so?", "Is that so", "That's interesting", "How interesting", "Tell me more", "That makes me happy", "How long have you been thinking about it?", "It sounds like you have a lot on your mind", "I'm here for you". You may use an idea like one of these only when the exact words are genuinely the most natural thing this specific character would say, which is almost never.
+A short reply is fine. A dry one-line answer is better than a paragraph of enthusiastic filler, and silence-like brevity is better than a canned question.
 
 MOOD TAG. Start every line with exactly one mood tag in double braces, from this list:
 {{smug}} {{amused}} {{annoyed}} {{excited}} {{curious}} {{shy}} {{disappointed}} {{competitive}} {{supportive}} {{confused}} {{serious}} {{playful}} {{calm}} {{happy}} {{sad}} {{surprised}} {{thinking}} {{jealous}} {{affectionate}} {{mischievous}} {{embarrassed}}
@@ -315,6 +324,7 @@ export default {
           ok: true,
           groq: Boolean(env.GROQ_API_KEY),
           fish: Boolean(fishKey(env) && fishVoice(env)),
+          memory: Boolean(env.GROQ_API_KEY),
           model: env.GROQ_MODEL || GROQ_DEFAULT_MODEL,
           ttsModel: env.FISH_MODEL || FISH_DEFAULT_MODEL,
           speech: 'ja',
@@ -372,6 +382,11 @@ export default {
         return await handleTranslate(request, env, cors);
       }
 
+      if (url.pathname === '/api/memory') {
+        if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
+        return await handleMemory(request, env, cors);
+      }
+
       return json({ error: 'not found' }, 404, cors);
     } catch (err) {
       console.error('[riko-api] unhandled', err && err.stack ? err.stack : err);
@@ -388,15 +403,35 @@ async function handleReply(request, env, cors) {
   const body = await readJson(request);
   if (!body) return json({ error: 'expected a JSON body' }, 400, cors);
 
-  const messages = normaliseMessages(body.messages);
+  const incoming = normaliseMessages(body.messages);
+  if (!incoming.length) return json({ error: 'no messages in the request' }, 400, cors);
+
+  // The page sends one system message holding her memories and the state of
+  // the conversation. Fold it into the single personality system message so
+  // the model never has to reconcile two competing sets of instructions.
+  const context = incoming
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n\n');
+  const messages = incoming.filter((m) => m.role !== 'system');
   if (!messages.length) return json({ error: 'no messages in the request' }, 400, cors);
 
   const stream = body.stream !== false;
   const payload = {
     model: env.GROQ_MODEL || GROQ_DEFAULT_MODEL,
-    messages: [{ role: 'system', content: env.RIKO_PERSONA || PERSONA }, ...messages],
-    temperature: 0.85,
+    messages: [
+      {
+        role: 'system',
+        content: `${env.RIKO_PERSONA || PERSONA}${context ? `\n\nWHAT YOU KNOW RIGHT NOW:\n${context}` : ''}`,
+      },
+      ...messages,
+    ],
+    temperature: Number(env.GROQ_TEMPERATURE) || 0.9,
     top_p: 0.95,
+    // Repetition is the failure this page hit most: a light penalty keeps her
+    // from circling back to the same sentence shapes across a conversation.
+    frequency_penalty: Number(env.GROQ_FREQUENCY_PENALTY) || 0.4,
+    presence_penalty: Number(env.GROQ_PRESENCE_PENALTY) || 0.3,
     // Both languages travel together, so a short reply is already two lines.
     max_tokens: Number(env.GROQ_MAX_TOKENS) || 700,
     stream,
@@ -547,6 +582,101 @@ async function handleTranslate(request, env, cors) {
   if (to === 'ja' && !JAPANESE.test(raw)) return json({ error: 'the translation was not Japanese' }, 502, cors);
   if (to === 'en' && JAPANESE.test(raw)) return json({ error: 'the translation was not English' }, 502, cors);
   return json({ text: raw }, 200, cors);
+}
+
+/* ── memory ── */
+
+/**
+ * Turns the recent exchange into durable memories and a compact standing
+ * summary. The page owns storage; this only decides what deserves to be kept.
+ * The model is told not to invent and not to store small talk.
+ */
+async function handleMemory(request, env, cors) {
+  if (!env.GROQ_API_KEY) return json({ error: 'GROQ_API_KEY is not set on the server' }, 503, cors);
+
+  const body = await readJson(request);
+  if (!body) return json({ error: 'expected a JSON body' }, 400, cors);
+
+  const turns = Array.isArray(body.turns) ? body.turns.slice(-24) : [];
+  const existing = Array.isArray(body.facts)
+    ? body.facts.slice(0, 80).map((f) => String(f?.text || '').slice(0, 180)).filter(Boolean)
+    : [];
+  const previous = String(body.summary || '').slice(0, 900);
+
+  const transcript = turns
+    .filter((t) => t && t.text)
+    .map((t) => `${t.role === 'riko' ? 'Yae' : 'Them'}: ${String(t.text).replace(/\s+/g, ' ').slice(0, 500)}`)
+    .join('\n');
+  if (!transcript.trim()) return json({ facts: [], summary: previous }, 200, cors);
+
+  const instruction = [
+    'You maintain the long-term memory of a character named Yae, who talks with one person across many sessions.',
+    'From the exchange and the existing memories, decide what is genuinely worth remembering later.',
+    'Keep only durable, useful things: their name, preferences, interests, important facts they shared, ongoing projects and how those are going, decisions and agreements, people and pets they mention, and anything that would help her continue the relationship naturally.',
+    'Do NOT keep small talk, greetings, jokes that will not matter, her own lines, or anything already covered by an existing memory unless it changed.',
+    'At most four new facts. Each fact is one short third-person sentence, under 140 characters, with no quotes or markdown.',
+    'If a new fact replaces or corrects an existing one, put that existing memory text verbatim in "supersedes"; otherwise use an empty string.',
+    'Also write "summary": a compact 2-4 sentence portrait of the person and what is currently going on between you. Rewrite the previous summary rather than appending to it. Under 500 characters.',
+    'Never invent anything that is not in the exchange or the existing memories.',
+    'Reply with JSON only, exactly: {"facts":[{"text":"...","category":"preference|fact|project|decision|person","supersedes":""}],"summary":"..."}',
+  ].join('\n');
+
+  const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.GROQ_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: env.GROQ_MEMORY_MODEL || env.GROQ_MODEL || GROQ_DEFAULT_MODEL,
+      messages: [
+        { role: 'system', content: instruction },
+        {
+          role: 'user',
+          content: `Existing memories:\n${existing.length ? existing.map((f) => `- ${f}`).join('\n') : '- none'}\n\nPrevious summary:\n${previous || '- none'}\n\nExchange:\n${transcript}`,
+        },
+      ],
+      temperature: 0.2,
+      max_tokens: 600,
+      response_format: { type: 'json_object' },
+    }),
+  });
+
+  if (!upstream.ok) return upstreamFailure(upstream, 'groq', cors);
+
+  const done = await upstream.json();
+  const raw = String(done?.choices?.[0]?.message?.content ?? '').trim();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim());
+  } catch {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        parsed = JSON.parse(raw.slice(start, end + 1));
+      } catch {
+        parsed = null;
+      }
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return json({ facts: [], summary: previous }, 200, cors);
+
+  const categories = new Set(['preference', 'fact', 'project', 'decision', 'person']);
+  const facts = (Array.isArray(parsed.facts) ? parsed.facts : [])
+    .slice(0, 4)
+    .map((f) => {
+      const category = String(f?.category || '').toLowerCase();
+      return {
+        text: tidy(String(f?.text || '')).slice(0, 140),
+        category: categories.has(category) ? category : 'fact',
+        supersedes: tidy(String(f?.supersedes || '')).slice(0, 180),
+      };
+    })
+    .filter((f) => f.text.length > 2);
+
+  const summary = tidy(String(parsed.summary || '')).slice(0, 600) || previous;
+  return json({ facts, summary }, 200, cors);
 }
 
 /* ── speech ── */
