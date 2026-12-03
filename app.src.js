@@ -691,8 +691,9 @@ $('connretry')?.addEventListener('click', async () => {
   }
 });
 
-async function handleUser(raw) {
+async function handleUser(raw, { retry = false } = {}) {
   const text = clean(raw);
+  if (!retry) retryAction = null;
   if (!text) {
     noteStatus('I did not catch that. Say it again?');
     return;
@@ -713,7 +714,7 @@ async function handleUser(raw) {
   lastActivityAt = performance.now();
   persona.observeUser(text);
 
-  appendHistory(await memory.addTurn('user', text));
+  if (!retry) appendHistory(await memory.addTurn('user', text));
 
   // Games she runs herself need a referee, not a language model: the turns are
   // already written as pairs, so a game never depends on the network.
@@ -788,7 +789,9 @@ async function handleUser(raw) {
       setState('idle');
       showConnectionError(
         `Her online brain is unavailable: ${String(err?.message || err)}.`,
-        { retry: () => handleUser(text) },
+        // The turn was already saved before the request, so a retry answers
+        // that same turn instead of storing it a second time.
+        { retry: () => handleUser(text, { retry: true }) },
       );
     } else {
       showError('She lost her thread halfway. Try that again?');
